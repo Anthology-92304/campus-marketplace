@@ -2,199 +2,274 @@ package campus.gift;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+
+import com.fasterxml.jackson.databind.*;
+import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import com.fasterxml.jackson.databind.*;
-import java.util.*;
 
-@SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:gift;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")
+@SpringBootTest(
+  properties = "spring.datasource.url=jdbc:h2:mem:gift;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
+)
 @AutoConfigureMockMvc
 @ActiveProfiles("local")
 class GiftTest {
-    @Autowired GiftDb db;
-    @Autowired MockMvc mvc;
-    @Autowired ObjectMapper json;
 
-    @Test void sessionFixtures() {
-        assertEquals(5,db.count("select count(*) from gift_session"));
+  @Autowired
+  GiftDb db;
+
+  @Autowired
+  MockMvc mvc;
+
+  @Autowired
+  ObjectMapper json;
+
+  @Test
+  void sessionFixtures() {
+    assertEquals(5, db.count("select count(*) from gift_session"));
+  }
+
+  JsonNode call(int actor, MockHttpServletRequestBuilder req, Object body, int expected, String key)
+    throws Exception {
+    if (actor != 0) req.header("Authorization", "Bearer local-" + actor);
+    if (key != null) req.header("Idempotency-Key", key);
+    if (body != null) req.contentType("application/json").content(json.writeValueAsBytes(body));
+    var res = mvc.perform(req).andReturn().getResponse();
+    assertEquals(
+      expected,
+      res.getStatus(),
+      new String(res.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8)
+    );
+    return json.readTree(res.getContentAsByteArray()).path("data");
+  }
+
+  JsonNode send(int actor, String url, Object body, int expected) throws Exception {
+    return call(actor, post("/api/v1" + url), body, expected, UUID.randomUUID().toString());
+  }
+
+  Map<String, Object> form(int actor) {
+    var ref = UUID.randomUUID().toString();
+    db.sql.update("insert into gift_file values(?,?,?,?)", ref, actor, "gift", new byte[] { 1 });
+    return new HashMap<>(
+      Map.of(
+        "name",
+        "英文书",
+        "description",
+        "少量批注",
+        "category",
+        "学习资料",
+        "conditionLevel",
+        "八成新",
+        "images",
+        List.of(ref)
+      )
+    );
+  }
+
+  long publish() throws Exception {
+    long id = send(1, "/gifts", form(1), 200).get("listingId").asLong();
+    send(5, "/gift-reviews/" + id, Map.of("contentVersion", 1, "decision", "通过"), 200);
+    return id;
+  }
+
+  @Test
+  void versionedReview() throws Exception {
+    var form = form(1);
+    send(0, "/gifts", form, 401);
+    send(2, "/gifts", form, 403);
+    long id = send(1, "/gifts", form, 200).get("listingId").asLong();
+    var review = "/gift-reviews/" + id;
+    call(0, get("/api/v1/gifts/" + id), null, 404, null);
+    send(5, review, Map.of("contentVersion", 1, "decision", "驳回", "reason", "图片不清"), 200);
+    form.put("contentVersion", 1);
+    call(1, put("/api/v1/gifts/" + id), form, 200, "edit");
+    send(5, review, Map.of("contentVersion", 1, "decision", "通过"), 409);
+    send(5, review, Map.of("contentVersion", 2, "decision", "通过"), 200);
+    assertTrue(call(0, get("/api/v1/gifts?keyword=英文书"), null, 200, null).get("total").asInt() > 0);
+  }
+
+  long apply(int actor, long id) throws Exception {
+    return send(actor, "/claims", Map.of("listingId", id), 200).get("applicationId").asLong();
+  }
+
+  @Test
+  void withdrawalAndReplay() throws Exception {
+    long id = publish();
+    var data = Map.of("listingId", id);
+    send(1, "/claims", data, 403);
+    var first = call(2, post("/api/v1/claims"), data, 200, "same");
+    assertEquals(first, call(2, post("/api/v1/claims"), data, 200, "same"));
+    call(2, post("/api/v1/claims"), Map.of("listingId", id, "reason", "新说明"), 409, "same");
+    String url = "/claims/" + first.get("applicationId") + "/withdraw";
+    call(3, get("/api/v1/gifts/" + id + "/claims"), null, 403, null);
+    send(3, url, null, 403);
+    send(2, url, null, 200);
+    send(2, "/claims", data, 409);
+    send(3, "/claims", Map.of("listingId", id, "reason", "长".repeat(151)), 400);
+  }
+
+  long allocate(long id) throws Exception {
+    return send(1, "/gifts/" + id + "/allocation", Map.of(), 200).get("handoverId").asLong();
+  }
+
+  @Test
+  void concurrentAllocation() throws Exception {
+    long id = publish(), first = apply(2, id), second = apply(3, id);
+    db.sql.update("update claim_application set submit_time=current_timestamp(3) where listing_id=?", id);
+    send(1, "/gifts/" + id + "/allocation", Map.of("applicationId", second), 400);
+    var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+    try {
+      var a = pool.submit(() -> allocate(id));
+      var b = pool.submit(() -> allocate(id));
+      assertEquals(a.get(), b.get());
+      assertEquals(
+        first,
+        db.one("select application_id from gift_handover where handover_id=?", a.get()).get("applicationId")
+      );
+    } finally {
+      pool.shutdownNow();
     }
+    send(3, "/claims/" + second + "/withdraw", null, 200);
+    send(2, "/claims/" + first + "/withdraw", null, 409);
+    allocate(id);
+  }
 
-    JsonNode call(int actor,MockHttpServletRequestBuilder req,Object body,int expected,String key) throws Exception {
-        if (actor!=0) req.header("Authorization","Bearer local-"+actor);
-        if (key!=null) req.header("Idempotency-Key",key);
-        if (body!=null) req.contentType("application/json").content(json.writeValueAsBytes(body));
-        var res=mvc.perform(req).andReturn().getResponse();
-        assertEquals(expected,res.getStatus(),new String(res.getContentAsByteArray(),java.nio.charset.StandardCharsets.UTF_8));
-        return json.readTree(res.getContentAsByteArray()).path("data");
+  @Test
+  void appointmentsAndFinish() throws Exception {
+    long id = publish();
+    apply(2, id);
+    String h = "/handovers/" + allocate(id);
+    call(3, get("/api/v1" + h), null, 403, null);
+    var plan = new HashMap<String, Object>(
+      Map.of("meetingTime", "2098-01-01T12:00:00+08:00", "meetingPlace", "图书馆", "planVersion", 0)
+    );
+    assertEquals(
+      "2098-01-01T12:00+08:00",
+      java.time.OffsetDateTime.parse(send(2, h + "/plans", plan, 200).get("meetingTime").asText()).toString()
+    );
+    send(2, h + "/confirm", Map.of("planVersion", 1), 403);
+    plan.put("planVersion", 1);
+    assertEquals(
+      "2098-01-01T12:00+08:00",
+      java.time.OffsetDateTime.parse(send(2, h + "/plans", plan, 200).get("meetingTime").asText()).toString()
+    );
+    send(1, h + "/confirm", Map.of("planVersion", 1), 409);
+    assertEquals("待交接", send(1, h + "/confirm", Map.of("planVersion", 2), 200).get("status").asText());
+    send(2, h + "/complete", null, 403);
+    var done = send(1, h + "/complete", null, 200);
+    assertEquals(done.get("finishTime"), send(1, h + "/complete", null, 200).get("finishTime"));
+    send(2, h + "/cancel", null, 409);
+  }
+
+  @Test
+  void cancellationAndClosure() throws Exception {
+    long id = publish();
+    apply(2, id);
+    apply(3, id);
+    long last = apply(4, id);
+    long first = allocate(id);
+    send(2, "/handovers/" + first + "/cancel", null, 200);
+    long second = allocate(id);
+    assertNotEquals(first, second);
+    send(1, "/handovers/" + first + "/complete", null, 409);
+    send(5, "/gift-reviews/" + id, Map.of("contentVersion", 1, "decision", "停止展示", "reason", "违规"), 200);
+    assertEquals("已关闭", send(1, "/handovers/" + second + "/cancel", null, 200).get("giftStatus").asText());
+    assertEquals(
+      "未获选",
+      db.one("select status from claim_application where application_id=?", last).get("status")
+    );
+  }
+
+  @Test
+  void privateConversationAndReport() throws Exception {
+    long id = publish();
+    apply(2, id);
+    long h = allocate(id);
+    var details = call(2, get("/api/v1/handovers/" + h), null, 200, null);
+    var chat = Map.of("itemId", details.get("itemId"), "conversationType", "赠送", "handoverId", h);
+    send(3, "/conversations", chat, 403);
+    var conversation = send(1, "/conversations", chat, 200);
+    assertEquals(conversation, send(2, "/conversations", chat, 200));
+    var url = "/conversations/" + conversation.get("conversationId") + "/messages";
+    send(2, url, Map.of("body", "明天见"), 200);
+    call(4, get("/api/v1" + url), null, 403, null);
+    send(2, "/handovers/" + h + "/cancel", null, 200);
+    send(2, url, Map.of("body", "已结束"), 409);
+    call(2, get("/api/v1" + url), null, 200, null);
+    var report = Map.of("targetId", h, "targetType", "赠送交接", "reason", "爽约", "description", "未到场");
+    send(3, "/complaints", report, 403);
+    send(2, "/complaints", report, 200);
+    call(2, get("/api/v1/gift-notices"), null, 200, null);
+  }
+
+  @Test
+  void concurrentCompletionAndCancellation() throws Exception {
+    long listing = publish();
+    long winner = apply(2, listing), other = apply(3, listing);
+    long handover = allocate(listing);
+    var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+    try {
+      var calls = List.<java.util.concurrent.Callable<Integer>>of(
+        () -> transition(1, handover, "complete"),
+        () -> transition(2, handover, "cancel")
+      );
+      var results = pool.invokeAll(calls);
+      assertEquals(Set.of(200, 409), Set.of(results.get(0).get(), results.get(1).get()));
+      var done = db.one("select status from gift_handover where handover_id=?", handover).get("status");
+      assertEquals(
+        done,
+        db.one("select status from claim_application where application_id=?", winner).get("status")
+      );
+      boolean delivered = "已完成".equals(done);
+      assertEquals(
+        delivered ? "已完成" : "开放申请",
+        db.one("select gift_status from gift_listing where listing_id=?", listing).get("giftStatus")
+      );
+      assertEquals(
+        delivered ? "未获选" : "待处理",
+        db.one("select status from claim_application where application_id=?", other).get("status")
+      );
+    } finally {
+      pool.shutdownNow();
     }
+  }
 
-    JsonNode send(int actor,String url,Object body,int expected) throws Exception {
-        return call(actor,post("/api/v1"+url),body,expected,UUID.randomUUID().toString());
-    }
+  private int transition(int user, long id, String action) throws Exception {
+    return mvc
+      .perform(
+        post("/api/v1/handovers/" + id + "/" + action)
+          .header("Authorization", "Bearer local-" + user)
+          .header("Idempotency-Key", UUID.randomUUID().toString())
+      )
+      .andReturn()
+      .getResponse()
+      .getStatus();
+  }
 
-    Map<String,Object> form(int actor) {
-        var ref=UUID.randomUUID().toString();
-        db.sql.update("insert into gift_file values(?,?,?,?)",ref,actor,"gift",new byte[]{1});
-        return new HashMap<>(Map.of("name","英文书","description","少量批注","category","学习资料",
-            "conditionLevel","八成新","images",List.of(ref)));
-    }
-
-    long publish() throws Exception {
-        long id=send(1,"/gifts",form(1),200).get("listingId").asLong();
-        send(5,"/gift-reviews/"+id,Map.of("contentVersion",1,"decision","通过"),200);
-        return id;
-    }
-
-    @Test void versionedReview() throws Exception {
-        var form=form(1);
-        send(0,"/gifts",form,401);
-        send(2,"/gifts",form,403);
-        long id=send(1,"/gifts",form,200).get("listingId").asLong();
-        var review="/gift-reviews/"+id;
-        call(0,get("/api/v1/gifts/"+id),null,404,null);
-        send(5,review,Map.of("contentVersion",1,"decision","驳回","reason","图片不清"),200);
-        form.put("contentVersion",1);
-        call(1,put("/api/v1/gifts/"+id),form,200,"edit");
-        send(5,review,Map.of("contentVersion",1,"decision","通过"),409);
-        send(5,review,Map.of("contentVersion",2,"decision","通过"),200);
-        assertTrue(call(0,get("/api/v1/gifts?keyword=英文书"),null,200,null).get("total").asInt()>0);
-    }
-
-
-    long apply(int actor,long id) throws Exception {
-        return send(actor,"/claims",Map.of("listingId",id),200).get("applicationId").asLong();
-    }
-
-    @Test void withdrawalAndReplay() throws Exception {
-        long id=publish();
-        var data=Map.of("listingId",id);
-        send(1,"/claims",data,403);
-        var first=call(2,post("/api/v1/claims"),data,200,"same");
-        assertEquals(first,call(2,post("/api/v1/claims"),data,200,"same"));
-        call(2,post("/api/v1/claims"),Map.of("listingId",id,"reason","新说明"),409,"same");
-        String url="/claims/"+first.get("applicationId")+"/withdraw";
-        call(3,get("/api/v1/gifts/"+id+"/claims"),null,403,null);
-        send(3,url,null,403);
-        send(2,url,null,200);
-        send(2,"/claims",data,409);
-        send(3,"/claims",Map.of("listingId",id,"reason","长".repeat(151)),400);
-    }
-
-
-    long allocate(long id) throws Exception {
-        return send(1,"/gifts/"+id+"/allocation",Map.of(),200).get("handoverId").asLong();
-    }
-
-    @Test void concurrentAllocation() throws Exception {
-        long id=publish(), first=apply(2,id), second=apply(3,id);
-        db.sql.update("update claim_application set submit_time=current_timestamp(3) where listing_id=?",id);
-        send(1,"/gifts/"+id+"/allocation",Map.of("applicationId",second),400);
-        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
-        try {
-            var a=pool.submit(()->allocate(id));
-            var b=pool.submit(()->allocate(id));
-            assertEquals(a.get(),b.get());
-            assertEquals(first,db.one("select application_id from gift_handover where handover_id=?",a.get()).get("applicationId"));
-        } finally { pool.shutdownNow(); }
-        send(3,"/claims/"+second+"/withdraw",null,200);
-        send(2,"/claims/"+first+"/withdraw",null,409);
-        allocate(id);
-    }
-
-
-    @Test void appointmentsAndFinish() throws Exception {
-        long id=publish();
-        apply(2,id);
-        String h="/handovers/"+allocate(id);
-        call(3,get("/api/v1"+h),null,403,null);
-        var plan=new HashMap<String,Object>(Map.of("meetingTime","2098-01-01T12:00:00+08:00","meetingPlace","图书馆","planVersion",0));
-        send(2,h+"/plans",plan,200);
-        send(2,h+"/confirm",Map.of("planVersion",1),403);
-        plan.put("planVersion",1);
-        send(2,h+"/plans",plan,200);
-        send(1,h+"/confirm",Map.of("planVersion",1),409);
-        assertEquals("待交接",send(1,h+"/confirm",Map.of("planVersion",2),200).get("status").asText());
-        send(2,h+"/complete",null,403);
-        var done=send(1,h+"/complete",null,200);
-        assertEquals(done.get("finishTime"),send(1,h+"/complete",null,200).get("finishTime"));
-        send(2,h+"/cancel",null,409);
-    }
-
-    @Test void cancellationAndClosure() throws Exception {
-        long id=publish();
-        apply(2,id);
-        apply(3,id);
-        long last=apply(4,id);
-        long first=allocate(id);
-        send(2,"/handovers/"+first+"/cancel",null,200);
-        long second=allocate(id);
-        assertNotEquals(first,second);
-        send(1,"/handovers/"+first+"/complete",null,409);
-        send(5,"/gift-reviews/"+id,Map.of("contentVersion",1,"decision","停止展示","reason","违规"),200);
-        assertEquals("已关闭",send(1,"/handovers/"+second+"/cancel",null,200).get("giftStatus").asText());
-        assertEquals("未获选",db.one("select status from claim_application where application_id=?",last).get("status"));
-    }
-
-
-    @Test void privateConversationAndReport() throws Exception {
-        long id=publish();
-        apply(2,id);
-        long h=allocate(id);
-        var details=call(2,get("/api/v1/handovers/"+h),null,200,null);
-        var chat=Map.of("itemId",details.get("itemId"),"conversationType","赠送","handoverId",h);
-        send(3,"/conversations",chat,403);
-        var conversation=send(1,"/conversations",chat,200);
-        assertEquals(conversation,send(2,"/conversations",chat,200));
-        var url="/conversations/"+conversation.get("conversationId")+"/messages";
-        send(2,url,Map.of("body","明天见"),200);
-        call(4,get("/api/v1"+url),null,403,null);
-        send(2,"/handovers/"+h+"/cancel",null,200);
-        send(2,url,Map.of("body","已结束"),409);
-        call(2,get("/api/v1"+url),null,200,null);
-        var report=Map.of("targetId",h,"targetType","赠送交接","reason","爽约","description","未到场");
-        send(3,"/complaints",report,403);
-        send(2,"/complaints",report,200);
-        call(2,get("/api/v1/gift-notices"),null,200,null);
-    }
-
-
-    @Test void concurrentCompletionAndCancellation() throws Exception {
-        long listing=publish();
-        long winner=apply(2,listing),other=apply(3,listing);
-        long handover=allocate(listing);
-        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
-        try {
-            var calls=List.<java.util.concurrent.Callable<Integer>>of(
-                ()->transition(1,handover,"complete"),()->transition(2,handover,"cancel"));
-            var results=pool.invokeAll(calls);
-            assertEquals(Set.of(200,409),Set.of(results.get(0).get(),results.get(1).get()));
-            var done=db.one("select status from gift_handover where handover_id=?",handover).get("status");
-            assertEquals(done,db.one("select status from claim_application where application_id=?",winner).get("status"));
-            boolean delivered="已完成".equals(done);
-            assertEquals(delivered?"已完成":"开放申请",db.one("select gift_status from gift_listing where listing_id=?",listing).get("giftStatus"));
-            assertEquals(delivered?"未获选":"待处理",db.one("select status from claim_application where application_id=?",other).get("status"));
-        } finally { pool.shutdownNow(); }
-    }
-
-    private int transition(int user,long id,String action) throws Exception {
-        return mvc.perform(post("/api/v1/handovers/"+id+"/"+action)
-            .header("Authorization","Bearer local-"+user).header("Idempotency-Key",UUID.randomUUID().toString()))
-            .andReturn().getResponse().getStatus();
-    }
-
-    @Test void restrictionClosesQueueAndRejectsNewClaims() throws Exception {
-        long listing=publish();
-        long claim=apply(2,listing);
-        send(5,"/gift-reviews/"+listing,Map.of("contentVersion",1,"decision","停止展示","reason","内容违规"),200);
-        send(4,"/claims",Map.of("listingId",listing),409);
-        call(0,get("/api/v1/gifts/"+listing),null,404,null);
-        assertEquals("未获选",db.one("select status from claim_application where application_id=?",claim).get("status"));
-        assertEquals("已关闭",db.one("select gift_status from gift_listing where listing_id=?",listing).get("giftStatus"));
-    }
-
+  @Test
+  void restrictionClosesQueueAndRejectsNewClaims() throws Exception {
+    long listing = publish();
+    long claim = apply(2, listing);
+    send(
+      5,
+      "/gift-reviews/" + listing,
+      Map.of("contentVersion", 1, "decision", "停止展示", "reason", "内容违规"),
+      200
+    );
+    send(4, "/claims", Map.of("listingId", listing), 409);
+    call(0, get("/api/v1/gifts/" + listing), null, 404, null);
+    assertEquals(
+      "未获选",
+      db.one("select status from claim_application where application_id=?", claim).get("status")
+    );
+    assertEquals(
+      "已关闭",
+      db.one("select gift_status from gift_listing where listing_id=?", listing).get("giftStatus")
+    );
+  }
 }
