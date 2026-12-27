@@ -106,4 +106,38 @@ class GiftTest {
         allocate(id);
     }
 
+
+    @Test void appointmentsAndFinish() throws Exception {
+        long id=publish();
+        apply(2,id);
+        String h="/handovers/"+allocate(id);
+        call(3,get("/api/v1"+h),null,403,null);
+        var plan=new HashMap<String,Object>(Map.of("meetingTime","2098-01-01T12:00:00+08:00","meetingPlace","图书馆","planVersion",0));
+        send(2,h+"/plans",plan,200);
+        send(2,h+"/confirm",Map.of("planVersion",1),403);
+        plan.put("planVersion",1);
+        send(2,h+"/plans",plan,200);
+        send(1,h+"/confirm",Map.of("planVersion",1),409);
+        assertEquals("待交接",send(1,h+"/confirm",Map.of("planVersion",2),200).get("status").asText());
+        send(2,h+"/complete",null,403);
+        var done=send(1,h+"/complete",null,200);
+        assertEquals(done.get("finishTime"),send(1,h+"/complete",null,200).get("finishTime"));
+        send(2,h+"/cancel",null,409);
+    }
+
+    @Test void cancellationAndClosure() throws Exception {
+        long id=publish();
+        apply(2,id);
+        apply(3,id);
+        long last=apply(4,id);
+        long first=allocate(id);
+        send(2,"/handovers/"+first+"/cancel",null,200);
+        long second=allocate(id);
+        assertNotEquals(first,second);
+        send(1,"/handovers/"+first+"/complete",null,409);
+        send(5,"/gift-reviews/"+id,Map.of("contentVersion",1,"decision","停止展示","reason","违规"),200);
+        assertEquals("已关闭",send(1,"/handovers/"+second+"/cancel",null,200).get("giftStatus").asText());
+        assertEquals("未获选",db.one("select status from claim_application where application_id=?",last).get("status"));
+    }
+
 }
