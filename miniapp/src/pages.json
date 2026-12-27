@@ -47,8 +47,57 @@
       "style": {
         "navigationBarTitleText": "申请管理"
       }
+    },
+    {
+      "path": "pages/gift/meetings",
+      "style": {
+        "navigationBarTitleText": "我的交接"
+      }
+    },
+    {
+      "path": "pages/gift/handover",
+      "style": {
+        "navigationBarTitleText": "物品交接"
+      }
+    },
+    {
+      "path": "pages/gift/plan",
+      "style": {
+        "navigationBarTitleText": "预约交接"
+      }
     }
   ],
+  "tabBar": {
+    "color": "#747568",
+    "selectedColor": "#596535",
+    "backgroundColor": "#faf9f4",
+    "list": [
+      {
+        "pagePath": "pages/gift/index",
+        "text": "赠送广场",
+        "iconPath": "static/market0.png",
+        "selectedIconPath": "static/market1.png"
+      },
+      {
+        "pagePath": "pages/gift/claims",
+        "text": "我的申请",
+        "iconPath": "static/claim0.png",
+        "selectedIconPath": "static/claim1.png"
+      },
+      {
+        "pagePath": "pages/gift/mine",
+        "text": "我的赠送",
+        "iconPath": "static/mine0.png",
+        "selectedIconPath": "static/mine1.png"
+      },
+      {
+        "pagePath": "pages/gift/meetings",
+        "text": "我的交接",
+        "iconPath": "static/meet0.png",
+        "selectedIconPath": "static/meet1.png"
+      }
+    ]
+  },
   "globalStyle": {
     "navigationBarBackgroundColor": "#ffffff",
     "navigationBarTextStyle": "black",

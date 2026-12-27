@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {ref} from 'vue'
 import {onLoad} from '@dcloudio/uni-app'
-import {useList,useSession,api,ask,toast} from '../../api'
+import {useList,useSession,api,ask,go} from '../../api'
 import {type Claim,stamp} from '../../records'
 import ListEnd from '../../components/ListEnd.vue'
 const session=useSession()
@@ -14,9 +14,9 @@ async function allocate(){
   if(!await ask('确认分配','将按申请时间和编号顺序分配给首位有效申请人，其他申请保留原序。'))return
   session.run(async()=>{
     try {
-      await api(path+'/allocation','POST',{})
+      const result=await api<{handoverId:number}>(path+'/allocation','POST',{})
       assigned.value=true
-      toast('已分配，请到我的交接查看')
+      go('handover',result.handoverId)
     } finally {await load()}
   })
 }

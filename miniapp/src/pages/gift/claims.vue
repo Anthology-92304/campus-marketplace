@@ -25,6 +25,7 @@ async function withdraw(c:Claim){
       </view><text class="status">{{c.status}}</text></view>
       <view v-if="c.reason" class="desc">{{c.reason}}</view>
       <view class="controls row">
+        <button v-if="c.handoverId" class="mini" @tap="go('handover',c.handoverId)">查看交接</button>
         <button v-if="c.status==='待处理'" class="secondary" @tap="withdraw(c)">撤回申请</button>
       </view>
     </view>

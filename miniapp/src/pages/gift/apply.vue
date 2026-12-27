@@ -7,7 +7,7 @@ onLoad(q=>session.run(async()=>{gift.value=await api<Gift>('/gifts/'+Number(q?.i
 function submit(){
   session.run(async()=>{
     await api('/claims','POST',{listingId:gift.value!.listingId,reason:reason.value.trim()})
-    uni.redirectTo({url:'/pages/gift/claims',success:()=>toast('已提交申请')})
+    uni.switchTab({url:'/pages/gift/claims',success:()=>toast('已提交申请')})
   })
 }
 </script>
