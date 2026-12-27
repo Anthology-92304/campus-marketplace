@@ -65,6 +65,24 @@
       "style": {
         "navigationBarTitleText": "预约交接"
       }
+    },
+    {
+      "path": "pages/gift/chat",
+      "style": {
+        "navigationBarTitleText": "站内会话"
+      }
+    },
+    {
+      "path": "pages/gift/report",
+      "style": {
+        "navigationBarTitleText": "投诉反馈"
+      }
+    },
+    {
+      "path": "pages/gift/notices",
+      "style": {
+        "navigationBarTitleText": "站内通知"
+      }
     }
   ],
   "tabBar": {

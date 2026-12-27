@@ -33,6 +33,7 @@ async function act(action:keyof typeof prompts) {
       <view class="grow"><view class="name">{{h.name}}</view><view class="sub">对方 · {{peer(h,session.me.id)}}</view></view>
       <text class="status">{{h.status}}</text>
     </view>
+    <button v-if="h.status==='待交接'||h.conversationId" class="card row between" @tap="go('chat',h.handoverId)">站内会话 <text>›</text></button>
     <view class="card">
       <view class="row between"><text class="name">交接安排</text><text class="status">{{h.appointmentStatus}}</text></view>
       <view class="line">{{stamp(h.meetingTime)}}</view>
@@ -50,5 +51,6 @@ async function act(action:keyof typeof prompts) {
       <button v-if="h.sellerId===session.me.id" class="primary" @tap="act('complete')">确认已交付</button>
       <button class="secondary danger actions" @tap="act('cancel')">取消交接</button>
     </view>
+    <button class="link actions" @tap="go('report',h.handoverId)">投诉本次交接</button>
   </view>
 </template>
