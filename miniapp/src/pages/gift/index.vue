@@ -16,7 +16,7 @@ onReachBottom(()=>load(true))
 </script>
 <template>
   <view class="pad market">
-    <Account/>
+    <Account><button class="secondary" @tap="session.me?go('mine'):session.choose()">我的赠送</button></Account>
     <view class="row search">
       <uni-icons type="search" color="#68704c" size="19"/>
       <input v-model="keyword" class="grow" placeholder="搜索想领取的物品" confirm-type="search" @confirm="load()"/>
@@ -36,5 +36,6 @@ onReachBottom(()=>load(true))
     </view>
     <ListEnd :loading="loading" :error="error" :empty="!rows.length" :more="more" label="没有匹配的赠品" @reload="load()" @next="load(true)"/>
     <button v-if="!loading && !rows.length && !error" class="secondary" @tap="keyword='';select('全部')">清除筛选</button>
+    <button class="fab row" @tap="session.me?go('edit'):session.choose()"><image src="/static/add1.png"/>发布赠品</button>
   </view>
 </template>

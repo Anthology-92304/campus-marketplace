@@ -11,6 +11,24 @@
       "style": {
         "navigationBarTitleText": "赠品详情"
       }
+    },
+    {
+      "path": "pages/gift/mine",
+      "style": {
+        "navigationBarTitleText": "我的赠送"
+      }
+    },
+    {
+      "path": "pages/gift/edit",
+      "style": {
+        "navigationBarTitleText": "发布赠品"
+      }
+    },
+    {
+      "path": "pages/gift/review",
+      "style": {
+        "navigationBarTitleText": "审核赠品"
+      }
     }
   ],
   "globalStyle": {

@@ -164,4 +164,7 @@ button[disabled]{color:#938f81!important;background:#ecebe4!important}
 .account .hint{margin:0}
 .primary,.secondary,.mini{display:block;text-align:center}
 .area{box-sizing:border-box}
+.wrap{flex-wrap:wrap}
+.market .fab{position:fixed;bottom:calc(22px + env(safe-area-inset-bottom) + var(--window-bottom,0px))}
+@media(min-width:520px){uni-page-body{height:auto;overflow:visible}.pad{max-width:460px;margin:auto}}
 </style>
