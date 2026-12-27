@@ -13,6 +13,10 @@ const { rows, more, loading, error, load } = useList<Gift>('/gifts', () => ({
   keyword: query.value,
   category: category.value === '全部' ? '' : category.value,
 }))
+function clearSearch(c: string) {
+  keyword.value = ''
+  select(c)
+}
 function select(c: string) {
   category.value = c
   query.value = keyword.value.trim()
@@ -41,10 +45,7 @@ onReachBottom(() => load(true))
         <button
           v-if="keyword"
           class="clear"
-          @tap="
-            keyword = ''
-            select(category)
-          "
+          @tap="clearSearch(category)"
         >
           ×
         </button>
@@ -84,10 +85,7 @@ onReachBottom(() => load(true))
       <button
         v-if="!loading && !rows.length && !error"
         class="secondary"
-        @tap="
-          keyword = ''
-          select('全部')
-        "
+        @tap="clearSearch('全部')"
       >
         清除筛选
       </button>

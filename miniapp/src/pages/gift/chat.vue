@@ -14,6 +14,10 @@ const session = useSession(),
 let path = '',
   timer: ReturnType<typeof setInterval> | undefined,
   seq = 0
+function earlier() {
+  limit.value++
+  session.run(read)
+}
 async function read() {
   const n = ++seq
   const pages: Message[] = []
@@ -74,10 +78,7 @@ function send() {
       <button
         v-if="more"
         class="secondary actions"
-        @tap="
-          limit++
-          session.run(read)
-        "
+        @tap="earlier"
       >
         更早消息
       </button>
