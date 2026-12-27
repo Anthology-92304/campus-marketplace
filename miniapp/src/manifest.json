@@ -1,0 +1,25 @@
+{
+  "name": "校园互助 · 免费赠送",
+  "appid": "__UNI__CAMPUSGIFT",
+  "description": "免费赠送子系统微信小程序",
+  "versionName": "1.0.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "mp-weixin": {
+    "appid": "touristappid",
+    "setting": {
+      "es6": true,
+      "minified": true
+    },
+    "usingComponents": true
+  },
+  "h5": {
+    "router": {
+      "mode": "hash",
+      "base": "./"
+    }
+  },
+  "uniStatistics": {
+    "enable": false
+  }
+}

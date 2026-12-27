@@ -1,0 +1,26 @@
+{
+  "pages": [
+    {
+      "path": "pages/gift/index",
+      "style": {
+        "navigationBarTitleText": "赠送广场"
+      }
+    },
+    {
+      "path": "pages/gift/detail",
+      "style": {
+        "navigationBarTitleText": "赠品详情"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f3f2eb"
+  },
+  "easycom": {
+    "custom": {
+      "^uni-(.*)": "@dcloudio/uni-ui/lib/uni-$1/uni-$1.vue"
+    }
+  }
+}
