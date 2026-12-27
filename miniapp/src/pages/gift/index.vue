@@ -16,7 +16,7 @@ onReachBottom(()=>load(true))
 </script>
 <template>
   <view class="pad market">
-    <Account><button class="secondary" @tap="session.me?go('mine'):session.choose()">我的赠送</button></Account>
+    <Account><button class="secondary" @tap="go('claims')">我的申请</button><button class="secondary" @tap="session.me?go('mine'):session.choose()">我的赠送</button></Account>
     <view class="row search">
       <uni-icons type="search" color="#68704c" size="19"/>
       <input v-model="keyword" class="grow" placeholder="搜索想领取的物品" confirm-type="search" @confirm="load()"/>

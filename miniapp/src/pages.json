@@ -29,6 +29,24 @@
       "style": {
         "navigationBarTitleText": "审核赠品"
       }
+    },
+    {
+      "path": "pages/gift/apply",
+      "style": {
+        "navigationBarTitleText": "申请领取"
+      }
+    },
+    {
+      "path": "pages/gift/claims",
+      "style": {
+        "navigationBarTitleText": "我的申请"
+      }
+    },
+    {
+      "path": "pages/gift/queue",
+      "style": {
+        "navigationBarTitleText": "申请管理"
+      }
     }
   ],
   "globalStyle": {

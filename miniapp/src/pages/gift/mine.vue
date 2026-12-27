@@ -7,6 +7,7 @@ import {useList,useSession,go,type Gift} from '../../api'
 const session=useSession()
 const {rows,loading,error,more,load}=useList<Gift>('/gifts/mine')
 onShow(()=>{session.run(session.refresh);load()})
+function queue(g:Gift){uni.setStorageSync('gift.queue',{listingId:g.listingId,name:g.name,giftStatus:g.giftStatus});go('queue',g.listingId)}
 function edit(g:Gift){uni.setStorageSync('gift.edit',g);go('edit',g.listingId)}
 </script>
 <template>
@@ -19,6 +20,7 @@ function edit(g:Gift){uni.setStorageSync('gift.edit',g);go('edit',g.listingId)}
       </view>
       <view v-if="g.reviewReason" class="warn hint">退回原因 · {{g.reviewReason}}</view>
       <view class="controls row">
+        <button v-if="g.claimCount" class="mini" @tap="queue(g)">管理申请（{{g.claimCount}}）</button>
         <button v-if="g.visibilityStatus==='已退回'||(g.giftStatus==='开放申请'&&!g.claimCount)" class="secondary" @tap="edit(g)">修改赠品</button>
       </view>
     </view>
