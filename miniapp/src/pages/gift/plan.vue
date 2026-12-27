@@ -18,8 +18,16 @@ onLoad(q=>session.run(async()=>{
 }))
 function submit(){
   session.run(async()=>{
-    await api(path+'/plans','POST',appointment(date.value,time.value,place.value,h.value!.planVersion))
-    uni.navigateBack({success:()=>toast('已发出预约')})
+    const plan=appointment(date.value,time.value,place.value,h.value!.planVersion)
+    try {
+      await api(path+'/plans','POST',plan)
+      uni.navigateBack({success:()=>toast('已发出预约')})
+    } catch(e) {
+      const latest=await api<Handover>(path)
+      if(latest.status!=='待交接'||latest.planVersion!==plan.planVersion){
+        uni.navigateBack({success:()=>toast('安排已更新，请重新核对')})
+      } else throw e
+    }
   })
 }
 </script>

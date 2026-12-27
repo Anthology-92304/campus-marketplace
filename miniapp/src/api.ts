@@ -31,17 +31,24 @@ export const ask=(title:string,content:string)=>new Promise<boolean>(resolve=>
   uni.showModal({title,content,confirmColor:'#606e37',success:r=>resolve(r.confirm),fail:()=>resolve(false)}))
 
 export function api<T>(path:string,method:Method='GET',data?:Params,key=requestKey()):Promise<T> {
+  const header={...auth(),...(method==='GET'?{}:{'Idempotency-Key':key})}
   return new Promise((resolve,reject)=>{
-    uni.request({
-      url:base+path,method,data,timeout:12000,
-      header:{...auth(),...(method==='GET'?{}:{'Idempotency-Key':key})},
+    function attempt(retry:boolean) {
+      uni.request({
+      url:base+path,method,data,timeout:12000,header,
       success:r=>{
         const body=r.data as Result<T>
         if (r.statusCode===200 && body.code===0) resolve(body.data)
         else reject(new Error(body.msg||'请求失败，请刷新后再试'))
       },
-      fail:()=>reject(new Error('无法连接服务，请检查网络并重试'))
-    })
+      fail:()=>{
+        // The original write may have committed before its response was lost.
+        if (retry && method!=='GET') attempt(false)
+        else reject(new Error('无法连接服务，请刷新后核对结果'))
+      }
+      })
+    }
+    attempt(true)
   })
 }
 
@@ -69,7 +76,7 @@ export const useSession=defineStore('gift',()=>{
   async function run(action:()=>Promise<void>) {
     if (busy.value) return
     busy.value=true
-    try { await action() } catch(e) { toast((e as Error).message) }
+    try { await action() } catch(e) { if (!String((e as {errMsg?:string}).errMsg).includes('cancel')) toast((e as Error).message || '操作失败，请重试') }
     finally { busy.value=false }
   }
   return {me,busy,refresh,choose,run}

@@ -6,11 +6,11 @@ import ListEnd from '../../components/ListEnd.vue'
 import {base,categories,go,useList,useSession,type Gift} from '../../api'
 
 const session=useSession()
-const keyword=ref(''),category=ref('全部')
+const keyword=ref(''),category=ref('全部'),query=ref('')
 const {rows,more,loading,error,load}=useList<Gift>('/gifts',()=>({
-  keyword:keyword.value.trim(),category:category.value==='全部'?'':category.value
+  keyword:query.value,category:category.value==='全部'?'':category.value
 }))
-function select(c:string) { category.value=c; load() }
+function select(c:string) { category.value=c; query.value=keyword.value.trim(); load() }
 onShow(()=>{ session.run(session.refresh); load() })
 onReachBottom(()=>load(true))
 </script>
@@ -21,9 +21,9 @@ onReachBottom(()=>load(true))
     <Account/>
     <view class="row search">
       <uni-icons type="search" color="#68704c" size="19"/>
-      <input v-model="keyword" class="grow" placeholder="搜索想领取的物品" confirm-type="search" @confirm="load()"/>
-      <button v-if="keyword" class="clear" @tap="keyword='';load()">×</button>
-      <button class="open" @tap="load()">搜索</button>
+      <input v-model="keyword" class="grow" placeholder="搜索想领取的物品" confirm-type="search" @confirm="select(category)"/>
+      <button v-if="keyword" class="clear" @tap="keyword='';select(category)">×</button>
+      <button class="open" @tap="select(category)">搜索</button>
     </view>
     <view class="row filters">
       <button v-for="c in ['全部',...categories]" :key="c" class="filter" :class="{selected:c===category}" @tap="select(c)">{{c}}</button>
