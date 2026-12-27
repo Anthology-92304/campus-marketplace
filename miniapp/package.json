@@ -8,7 +8,9 @@
     "dev:mp-weixin": "uni -p mp-weixin",
     "build:mp-weixin": "uni build -p mp-weixin",
     "check": "vue-tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "demo:mp-weixin": "uni build -p mp-weixin --mode demo",
+    "test:local": "node tests/local-flow.mjs"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-5030920261208003",
