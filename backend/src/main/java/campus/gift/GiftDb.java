@@ -20,6 +20,7 @@ class GiftDb {
     final TransactionTemplate tx;
     final HttpServletRequest request;
     final ObjectMapper json;
+    private static final java.util.regex.Pattern SNAKE=java.util.regex.Pattern.compile("_([a-z])");
     static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
 
     GiftDb(JdbcTemplate sql, TransactionTemplate tx, HttpServletRequest request, ObjectMapper json) {
@@ -60,7 +61,7 @@ class GiftDb {
             Map<String,Object> row=new LinkedHashMap<>();
             for (int i=1;i<=rs.getMetaData().getColumnCount();i++) {
                 String name=rs.getMetaData().getColumnLabel(i).toLowerCase(Locale.ROOT);
-                name=java.util.regex.Pattern.compile("_([a-z])").matcher(name).replaceAll(m->m.group(1).toUpperCase(Locale.ROOT));
+                name=SNAKE.matcher(name).replaceAll(m->m.group(1).toUpperCase(Locale.ROOT));
                 Object value=rs.getObject(i);
                 if (value instanceof Timestamp ts) value=ts.toLocalDateTime();
                 if (value instanceof LocalDateTime date) value=date.atZone(ZONE).toOffsetDateTime().toString();
@@ -94,7 +95,7 @@ class GiftDb {
         String key=request.getHeader("Idempotency-Key");
         require(key!=null && key.matches("[A-Za-z0-9_-]{1,80}"),400,"缺少有效的请求键");
         return tx.execute(status->{
-            require(count("select eligible from gift_account where id=? for update",actor)==1,403,"请先完成校园认证并检查账号权限");
+            require(Boolean.TRUE.equals(sql.queryForObject("select eligible from gift_account where id=? for update",Boolean.class,actor)),403,"请先完成校园认证并检查账号权限");
             var prior=rows("select fingerprint,result from gift_request where actor=? and op=? and request_key=?",actor,op,key);
             try {
                 String digest=hash(json.writeValueAsString(command));

@@ -4,8 +4,8 @@ CREATE TABLE IF NOT EXISTS gift_account (
   eligible BOOLEAN NOT NULL, moderator BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE TABLE IF NOT EXISTS gift_session (
-  token_hash CHAR(64) PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES gift_account(id),
-  expires_at DATETIME NOT NULL
+  token_hash CHAR(64) PRIMARY KEY, user_id BIGINT NOT NULL,
+  expires_at DATETIME NOT NULL, FOREIGN KEY(user_id) REFERENCES gift_account(id)
 );
 CREATE TABLE IF NOT EXISTS gift_request (
   actor BIGINT NOT NULL, op VARCHAR(100) NOT NULL, request_key VARCHAR(80) NOT NULL,
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS gift_audit (
 );
 CREATE TABLE IF NOT EXISTS gift_file (
   ref VARCHAR(64) PRIMARY KEY, owner_id BIGINT NOT NULL, purpose VARCHAR(16) NOT NULL,
-  payload MEDIUMBLOB NOT NULL
+  payload MEDIUMBLOB NOT NULL, FOREIGN KEY(owner_id) REFERENCES gift_account(id)
 );
 CREATE TABLE IF NOT EXISTS gift_conversation (
   id BIGINT AUTO_INCREMENT PRIMARY KEY, handover_id BIGINT NOT NULL UNIQUE,

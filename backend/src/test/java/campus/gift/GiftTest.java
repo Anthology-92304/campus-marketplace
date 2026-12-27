@@ -162,4 +162,39 @@ class GiftTest {
         call(2,get("/api/v1/gift-notices"),null,200,null);
     }
 
+
+    @Test void concurrentCompletionAndCancellation() throws Exception {
+        long listing=publish();
+        long winner=apply(2,listing),other=apply(3,listing);
+        long handover=allocate(listing);
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var calls=List.<java.util.concurrent.Callable<Integer>>of(
+                ()->transition(1,handover,"complete"),()->transition(2,handover,"cancel"));
+            var results=pool.invokeAll(calls);
+            assertEquals(Set.of(200,409),Set.of(results.get(0).get(),results.get(1).get()));
+            var done=db.one("select status from gift_handover where handover_id=?",handover).get("status");
+            assertEquals(done,db.one("select status from claim_application where application_id=?",winner).get("status"));
+            boolean delivered="已完成".equals(done);
+            assertEquals(delivered?"已完成":"开放申请",db.one("select gift_status from gift_listing where listing_id=?",listing).get("giftStatus"));
+            assertEquals(delivered?"未获选":"待处理",db.one("select status from claim_application where application_id=?",other).get("status"));
+        } finally { pool.shutdownNow(); }
+    }
+
+    private int transition(int user,long id,String action) throws Exception {
+        return mvc.perform(post("/api/v1/handovers/"+id+"/"+action)
+            .header("Authorization","Bearer local-"+user).header("Idempotency-Key",UUID.randomUUID().toString()))
+            .andReturn().getResponse().getStatus();
+    }
+
+    @Test void restrictionClosesQueueAndRejectsNewClaims() throws Exception {
+        long listing=publish();
+        long claim=apply(2,listing);
+        send(5,"/gift-reviews/"+listing,Map.of("contentVersion",1,"decision","停止展示","reason","内容违规"),200);
+        send(4,"/claims",Map.of("listingId",listing),409);
+        call(0,get("/api/v1/gifts/"+listing),null,404,null);
+        assertEquals("未获选",db.one("select status from claim_application where application_id=?",claim).get("status"));
+        assertEquals("已关闭",db.one("select gift_status from gift_listing where listing_id=?",listing).get("giftStatus"));
+    }
+
 }

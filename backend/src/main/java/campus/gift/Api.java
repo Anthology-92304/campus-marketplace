@@ -40,6 +40,11 @@ class Api {
         return failure(new Failure(400,"请检查必填信息、文件大小和参数格式"));
     }
 
+    @ExceptionHandler({org.springframework.dao.TransientDataAccessException.class,org.springframework.transaction.CannotCreateTransactionException.class})
+    ResponseEntity<?> unavailable() {
+        return failure(new Failure(503,"服务暂时繁忙，请稍后重试"));
+    }
+
     @ExceptionHandler(DuplicateKeyException.class)
     ResponseEntity<?> duplicate() {
         return failure(new Failure(409,"记录已存在，请刷新后查看"));
