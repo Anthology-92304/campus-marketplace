@@ -51,3 +51,18 @@ CREATE TABLE IF NOT EXISTS gift_file (
   ref VARCHAR(64) PRIMARY KEY, owner_id BIGINT NOT NULL, purpose VARCHAR(16) NOT NULL,
   payload MEDIUMBLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS gift_conversation (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY, handover_id BIGINT NOT NULL UNIQUE,
+  FOREIGN KEY(handover_id) REFERENCES gift_handover(handover_id)
+);
+CREATE TABLE IF NOT EXISTS gift_message (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY, conversation_id BIGINT NOT NULL, sender_id BIGINT NOT NULL,
+  body VARCHAR(500) NOT NULL, created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  FOREIGN KEY(conversation_id) REFERENCES gift_conversation(id)
+);
+CREATE TABLE IF NOT EXISTS gift_complaint (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY, handover_id BIGINT NOT NULL, submitter_id BIGINT NOT NULL,
+  reason VARCHAR(80) NOT NULL, description VARCHAR(1000) NOT NULL, evidence TEXT NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  FOREIGN KEY(handover_id) REFERENCES gift_handover(handover_id)
+);

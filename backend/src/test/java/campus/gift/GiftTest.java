@@ -140,4 +140,26 @@ class GiftTest {
         assertEquals("未获选",db.one("select status from claim_application where application_id=?",last).get("status"));
     }
 
+
+    @Test void privateConversationAndReport() throws Exception {
+        long id=publish();
+        apply(2,id);
+        long h=allocate(id);
+        var details=call(2,get("/api/v1/handovers/"+h),null,200,null);
+        var chat=Map.of("itemId",details.get("itemId"),"conversationType","赠送","handoverId",h);
+        send(3,"/conversations",chat,403);
+        var conversation=send(1,"/conversations",chat,200);
+        assertEquals(conversation,send(2,"/conversations",chat,200));
+        var url="/conversations/"+conversation.get("conversationId")+"/messages";
+        send(2,url,Map.of("body","明天见"),200);
+        call(4,get("/api/v1"+url),null,403,null);
+        send(2,"/handovers/"+h+"/cancel",null,200);
+        send(2,url,Map.of("body","已结束"),409);
+        call(2,get("/api/v1"+url),null,200,null);
+        var report=Map.of("targetId",h,"targetType","赠送交接","reason","爽约","description","未到场");
+        send(3,"/complaints",report,403);
+        send(2,"/complaints",report,200);
+        call(2,get("/api/v1/gift-notices"),null,200,null);
+    }
+
 }
