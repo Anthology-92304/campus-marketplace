@@ -6,7 +6,7 @@ import {peer,type Handover} from '../../meeting'
 import {stamp} from '../../records'
 type Message={id:number;body:string;senderId:number;createdAt:string}
 const session=useSession(),h=ref<Handover>(),messages=ref<Message[]>([]),text=ref(''),limit=ref(1),more=ref(false)
-let path='',timer:ReturnType<typeof setInterval>|undefined,seq=0,visible=false
+let path='',timer:ReturnType<typeof setInterval>|undefined,seq=0
 async function read() {
   const n=++seq
   const pages:Message[]=[]
@@ -20,10 +20,10 @@ async function read() {
   more.value=pages.length<total
   messages.value=pages.reverse()
 }
-function stop(){visible=false;clearInterval(timer)}
+function stop(){clearInterval(timer)}
 function start(){
   stop()
-  visible=true
+
   timer=setInterval(()=>{if(path&&!session.busy)read().catch(stop)},6000)
 }
 onShow(start)
