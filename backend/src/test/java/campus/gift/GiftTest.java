@@ -65,4 +65,24 @@ class GiftTest {
         assertTrue(call(0,get("/api/v1/gifts?keyword=英文书"),null,200,null).get("total").asInt()>0);
     }
 
+
+    long apply(int actor,long id) throws Exception {
+        return send(actor,"/claims",Map.of("listingId",id),200).get("applicationId").asLong();
+    }
+
+    @Test void withdrawalAndReplay() throws Exception {
+        long id=publish();
+        var data=Map.of("listingId",id);
+        send(1,"/claims",data,403);
+        var first=call(2,post("/api/v1/claims"),data,200,"same");
+        assertEquals(first,call(2,post("/api/v1/claims"),data,200,"same"));
+        call(2,post("/api/v1/claims"),Map.of("listingId",id,"reason","新说明"),409,"same");
+        String url="/claims/"+first.get("applicationId")+"/withdraw";
+        call(3,get("/api/v1/gifts/"+id+"/claims"),null,403,null);
+        send(3,url,null,403);
+        send(2,url,null,200);
+        send(2,"/claims",data,409);
+        send(3,"/claims",Map.of("listingId",id,"reason","长".repeat(151)),400);
+    }
+
 }
