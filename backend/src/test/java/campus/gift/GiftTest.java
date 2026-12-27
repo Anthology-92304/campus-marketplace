@@ -85,4 +85,25 @@ class GiftTest {
         send(3,"/claims",Map.of("listingId",id,"reason","长".repeat(151)),400);
     }
 
+
+    long allocate(long id) throws Exception {
+        return send(1,"/gifts/"+id+"/allocation",Map.of(),200).get("handoverId").asLong();
+    }
+
+    @Test void concurrentAllocation() throws Exception {
+        long id=publish(), first=apply(2,id), second=apply(3,id);
+        db.sql.update("update claim_application set submit_time=current_timestamp(3) where listing_id=?",id);
+        send(1,"/gifts/"+id+"/allocation",Map.of("applicationId",second),400);
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var a=pool.submit(()->allocate(id));
+            var b=pool.submit(()->allocate(id));
+            assertEquals(a.get(),b.get());
+            assertEquals(first,db.one("select application_id from gift_handover where handover_id=?",a.get()).get("applicationId"));
+        } finally { pool.shutdownNow(); }
+        send(3,"/claims/"+second+"/withdraw",null,200);
+        send(2,"/claims/"+first+"/withdraw",null,409);
+        allocate(id);
+    }
+
 }
