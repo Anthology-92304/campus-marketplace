@@ -1,0 +1,20 @@
+{
+  "pages": [
+    {
+      "path": "pages/user/index",
+      "style": {
+        "navigationBarTitleText": "校园互助 · 用户中心"
+      }
+    },
+    {
+      "path": "pages/admin/index",
+      "style": {
+        "navigationBarTitleText": "用户管理"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarBackgroundColor": "#f4f6f2",
+    "navigationBarTextStyle": "black"
+  }
+}
