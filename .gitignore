@@ -22,3 +22,23 @@
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
+
+node_modules/
+dist/
+.env*
+.idea/
+target/
+.vscode/
+project.private.config.json
+*.local.properties
+*.pem
+*.p12
+*.key
+*.jks
+*.keystore
+*.tsbuildinfo
+.DS_Store
+!**/.env.example
+/docs/acceptance/evidence/
+/docs/acceptance/git.txt
+/docs/acceptance/MANIFEST.tsv
