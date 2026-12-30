@@ -1,0 +1,5 @@
+{"pages":[{"path":"pages/trade/index","style":{"navigationBarTitleText":"二手交易","disableScroll":true,
+
+"navigationStyle":"custom",
+
+"enablePullDownRefresh":false}}],"globalStyle":{"navigationBarTextStyle":"black","navigationBarBackgroundColor":"#ffffff","backgroundColor":"#f2f0e8"}}
