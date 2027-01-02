@@ -1,4 +1,4 @@
-// Regenerate the WeChat client from the two modules' own page sources.
+// Assemble the WeChat client from each module's own page sources.
 import { cpSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
@@ -13,6 +13,8 @@ function copy(from,to) {
 copy('../mini/src/pages/trade','pages/trade')
 copy('../miniapp/src/static','static')
 copy('../mini/src/static','static/trade')
+copy('../recycle-miniapp/src/pages/recycle','pages/recycle')
+copy('../recycle-miniapp/src/static','static/recycle')
 for (const entry of ['components','api.ts','records.ts','images.ts','meeting.ts','pages/gift']) {
   copy('../miniapp/src/'+entry,entry==='pages/gift'?entry:'gift/'+entry)
 }

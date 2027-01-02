@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>校园互助 · 回收工作台</title>
+  <link rel="stylesheet" href="office.css">
+  <script defer src="office.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="leaf" viewBox="0 0 36 36"><path fill="currentColor" d="M6 27C1 8 19 7 31 4c0 18-5 27-20 25l13-17C15 17 12 21 6 27Z"/></symbol>
+  </svg>
+  <main id="welcome">
+    <section class="intro">
+      <div class="brand"><svg><use href="#leaf"/></svg>校园互助</div>
+      <div><small>校园回收服务</small><h1>回收工作台</h1><p>查看点位申请，安排预约，登记交接结果。</p></div>
+      <div class="scene" aria-hidden="true"><i></i><i></i><i></i><b>♻</b></div>
+    </section>
+    <form id="login">
+      <h2>工作人员登录</h2>
+      <p class="muted">使用已获服务点授权的平台账号</p>
+      <label>平台账号<input name="account" required autocomplete="username" placeholder="邮箱或手机号"></label>
+      <label>密码<input name="password" required type="password" autocomplete="current-password" placeholder="请输入密码"></label>
+      <button class="primary wide">登录工作台</button>
+      <p id="loginError" role="alert"></p>
+    </form>
+  </main>
+  <div id="desk" hidden>
+    <aside>
+      <div class="brand"><svg><use href="#leaf"/></svg>校园互助</div>
+      <small>回收工作台</small><nav id="filters"></nav>
+      <footer><span id="operator"></span><button id="logout">退出登录</button></footer>
+    </aside>
+    <main class="work">
+      <header>
+        <div><small>废旧物品回收 / 工作人员</small><h1 id="title">待受理</h1></div>
+        <div class="tools"><select id="point" aria-label="授权服务点"></select><button id="refresh">刷新</button></div>
+      </header>
+      <p id="message" role="status"></p>
+      <div class="columns">
+        <section class="panel queue"><h2>回收申请</h2><div id="jobs"></div>
+          <div id="pagination"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+        </section>
+        <section class="panel" id="detail"></section>
+      </div>
+    </main>
+  </div>
+  <noscript>请启用 JavaScript 使用工作台。</noscript>
+</body></html>

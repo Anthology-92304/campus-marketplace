@@ -13,6 +13,13 @@
       }
     },
     {
+      "path": "pages/recycle/index",
+      "style": {
+        "navigationBarTitleText": "校园回收",
+        "navigationBarBackgroundColor": "#f8f7f1"
+      }
+    },
+    {
       "path": "pages/trade/index",
       "style": {
         "navigationBarTitleText": "二手交易",

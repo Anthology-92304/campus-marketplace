@@ -24,7 +24,7 @@ start() {
   fi
   (
     cd "$module"
-    if [[ "$module" != user-management ]]; then unset UM_ADMIN UM_ADMIN_PASSWORD; fi
+    if [[ "$module" != user-management ]]; then unset UM_ADMIN UM_ADMIN_PASSWORD CAMPUS_RECYCLE_KEY; fi
     if [[ "$module" != trade-backend ]]; then unset TRADE_DB_PASSWORD TRADE_DB_USER TRADE_DB_URL; fi
     exec java -jar "../${jars[0]}" --spring.profiles.active="$profile"
   ) &
