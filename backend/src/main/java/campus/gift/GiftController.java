@@ -160,7 +160,9 @@ class GiftController {
       // Keep the exact submitted version even when a later edit replaces the item.
       db.sql.update(
         "insert into gift_review_task(item_id,content_version,content_snapshot) values(?,?,?)",
-        item, version, db.json.valueToTree(f).toString()
+        item, version, db.json.valueToTree(new Form(
+            f.name().strip(), f.category(), f.conditionLevel(), f.description().strip(), f.images(), version
+          )).toString()
       );
       return Map.of(
         "itemId",

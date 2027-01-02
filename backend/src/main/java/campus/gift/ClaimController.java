@@ -149,7 +149,7 @@ class ClaimController {
       "只能分配自己的赠品"
     );
     String operation = "allocate/" + id;
-    db.checkWriteAccess(owner, operation);
+    db.checkWriteAccess(owner, operation, false);
     for (int attempt = 0; attempt < 4; attempt++) {
       // A lost response or an existing handover must not depend on the next person's identity service.
       // These reads only avoid unnecessary lookups. write() and select() recheck under lock.

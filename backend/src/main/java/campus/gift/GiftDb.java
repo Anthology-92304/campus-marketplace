@@ -53,7 +53,7 @@ class GiftDb {
       sql.update("""
           insert into gift_account(id,nickname,eligible,moderator) values(?,?,?,?)
           on duplicate key update nickname=?
-          """,id,member.nickname(),member.eligible() || member.moderator(),member.moderator(),member.nickname());
+          """,id,member.nickname(),member.eligible(),member.moderator(),member.nickname());
     }
     sync(member);
     request.setAttribute("campus.actor",id);
@@ -62,7 +62,7 @@ class GiftDb {
   }
 
   void sync(CampusIdentity.Member member) {
-    boolean enabled=member.eligible() || member.moderator();
+    boolean enabled=member.eligible();
     sql.update("""
         update gift_account set nickname=?,eligible=?,moderator=?
         where id=? and (nickname<>? or eligible<>? or moderator<>?)
@@ -143,12 +143,16 @@ class GiftDb {
     return ok(Map.of("total", total, "items", rows(query + " limit " + size + " offset " + offset, args)));
   }
 
-  void checkWriteAccess(long actor, String op) {
-    if (campus!=null && request.getAttribute("campus.member") instanceof CampusIdentity.Member member
-        && !member.eligible() && !(member.moderator() && op.startsWith("review/")))
-      throw new Failure(403,"请先完成校园认证并检查赠送与私信权限");
-    require(count("select count(*) from gift_account where id=? and eligible=true", actor) == 1,
-      403, "请先完成校园认证并检查账号权限");
+  void checkWriteAccess(long actor, String op, boolean lock) {
+    boolean review = op.startsWith("review/");
+    String message = review ? "无审核权限" : "请先完成校园认证并检查账号权限";
+    if (campus != null && request.getAttribute("campus.member") instanceof CampusIdentity.Member member) {
+      require(review ? member.moderator() : member.eligible(), 403, message);
+    }
+    String query = review ? "select moderator from gift_account where id=?"
+                          : "select eligible from gift_account where id=?";
+    Boolean allowed = sql.queryForObject(query + (lock ? " for update" : ""), Boolean.class, actor);
+    require(Boolean.TRUE.equals(allowed), 403, message);
   }
 
   boolean hasRequest(long actor, String op) {
@@ -163,17 +167,10 @@ class GiftDb {
 
   Object write(String op, Object command, LongConsumer checkReplay, LongFunction<Object> change) {
     long actor = user();
-    checkWriteAccess(actor, op);
     String key = request.getHeader("Idempotency-Key");
     require(key != null && key.matches("[A-Za-z0-9_-]{1,80}"), 400, "缺少有效的请求键");
     return tx.execute(status -> {
-      require(
-        Boolean.TRUE.equals(
-          sql.queryForObject("select eligible from gift_account where id=? for update", Boolean.class, actor)
-        ),
-        403,
-        "请先完成校园认证并检查账号权限"
-      );
+      checkWriteAccess(actor, op, true);
       var prior = rows(
         "select fingerprint,result from gift_request where actor=? and op=? and request_key=?",
         actor,

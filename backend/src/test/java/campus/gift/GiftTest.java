@@ -324,6 +324,9 @@ class GiftTest {
     var snapshot = db.one("select content_snapshot from gift_review_task t join gift_listing g " +
       "on g.item_id=t.item_id where g.listing_id=? and t.content_version=1", id);
     assertEquals("英文书", json.readTree(snapshot.get("contentSnapshot").toString()).get("name").asText());
+    String revised = db.sql.queryForObject("select content_snapshot from gift_review_task t join gift_listing g " +
+      "on g.item_id=t.item_id where g.listing_id=? and t.content_version=2", String.class, id);
+    assertEquals(2, json.readTree(revised).path("contentVersion").asInt());
   }
 
   @Test
@@ -419,6 +422,49 @@ class GiftTest {
     send(2, "/complaints", report, 403);
     report.put("targetId", target);
     send(2, "/complaints", report, 200);
+  }
+
+  @Test
+  void campusModerationDoesNotGrantStudentEligibility() throws Exception {
+    long id = publish();
+    var identity = org.mockito.Mockito.mock(CampusIdentity.class);
+    org.mockito.Mockito.when(identity.current("Bearer local-5"))
+      .thenReturn(new CampusIdentity.Member(5, "审核员", false, true, false, List.of()));
+    db.campus = identity;
+    try {
+      var profile = call(5, get("/api/v1/gift-profile"), null, 200, null);
+      assertTrue(profile.get("moderator").asBoolean());
+      assertFalse(profile.get("eligible").asBoolean());
+      assertFalse(call(5, get("/api/v1/gifts/" + id), null, 200, null).get("canApply").asBoolean());
+      send(5, "/claims", Map.of("listingId", id), 403);
+      send(5, "/gift-reviews/" + id,
+        Map.of("decision", "停止展示", "contentVersion", 1, "reason", "违反规定"), 200);
+    } finally {
+      db.campus = null;
+      db.sql.update("update gift_account set eligible=true where id=5");
+    }
+  }
+
+  @Test
+  void failedHandoverInsertRollsBackSelectionAndNotices() throws Exception {
+    long id = publish();
+    long claim = apply(2, id);
+    String url = "/gifts/" + id + "/allocation";
+    int before = db.count("select count(*) from gift_notice where listing_id=?", id);
+    db.sql.execute("alter table gift_handover add constraint fail_insert check (application_id <> " + claim + ")");
+    try {
+      var failure = assertThrows(jakarta.servlet.ServletException.class, () ->
+        mvc.perform(post("/api/v1" + url).header("Authorization", "Bearer local-1")
+          .header("Idempotency-Key", "failed-handover")));
+      assertInstanceOf(org.springframework.dao.DataIntegrityViolationException.class, failure.getCause());
+    } finally {
+      db.sql.execute("alter table gift_handover drop constraint fail_insert");
+    }
+    assertEquals("待处理", db.one("select status from claim_application where application_id=?", claim).get("status"));
+    assertEquals("开放申请", db.one("select gift_status from gift_listing where listing_id=?", id).get("giftStatus"));
+    assertEquals(0, db.count("select count(*) from gift_handover where application_id=?", claim));
+    assertEquals(before, db.count("select count(*) from gift_notice where listing_id=?", id));
+    assertEquals(claim, call(1, post("/api/v1" + url), null, 200, "failed-handover").get("applicationId").asLong());
   }
 
 }
