@@ -1,0 +1,25 @@
+{
+  "name": "校园互助 · 二手交易",
+  "appid": "__UNI__CAMPUSTRADE",
+  "description": "二手交易子系统交互原型",
+  "versionName": "1.0.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "mp-weixin": {
+    "appid": "touristappid",
+    "setting": {
+      "es6": true,
+      "minified": true
+    },
+    "usingComponents": true
+  },
+  "h5": {
+    "router": {
+      "mode": "hash",
+      "base": "./"
+    }
+  },
+  "uniStatistics": {
+    "enable": false
+  }
+}

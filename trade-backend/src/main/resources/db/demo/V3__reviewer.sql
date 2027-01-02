@@ -1,0 +1,1 @@
+INSERT INTO demo_user VALUES (106,'复核员',true);
