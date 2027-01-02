@@ -105,8 +105,9 @@ class ClaimController {
       "仅赠送者可查看"
     );
     return db.page(
-      "select c.application_id,c.reason,c.submit_time,c.status,a.nickname,a.eligible " +
-      "from claim_application c join gift_account a on a.id=c.applicant_id where c.listing_id=? " +
+      "select c.application_id,c.listing_id,g.gift_status,c.reason,c.submit_time,c.status,a.nickname,a.eligible " +
+      "from claim_application c join gift_listing g on g.listing_id=c.listing_id " +
+      "join gift_account a on a.id=c.applicant_id where c.listing_id=? " +
       "order by c.submit_time,c.application_id",
       page,
       size,

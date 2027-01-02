@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onShow } from '@dcloudio/uni-app'
 import { useList, useSession, api, ask, go } from '../../api'
 import { type Claim, stamp } from '../../records'
 import ListEnd from '../../components/ListEnd.vue'
@@ -8,19 +7,21 @@ const session = useSession()
 const gift = uni.getStorageSync('gift.queue')
 const path = '/gifts/' + gift.listingId
 const { rows, loading, error, more, load } = useList<Claim>(path + '/claims')
-const assigned = ref(gift.giftStatus !== '开放申请')
-onLoad(() => load())
+onShow(() => load())
 async function allocate() {
   if (!(await ask('确认分配', '将按申请时间和编号顺序分配给首位有效申请人，其他申请保留原序。'))) return
-  session.run(async () => {
+  let nextId: number | undefined
+  await session.run(async () => {
     try {
       const result = await api<{ handoverId: number }>(path + '/allocation', 'POST', {})
-      assigned.value = true
-      go('handover', result.handoverId)
-    } finally {
+      nextId = result.handoverId
+    } catch (error) {
       await load()
+      throw error
     }
   })
+  // The next page also uses the shared session guard in onShow.
+  if (nextId) go('handover', nextId)
 }
 </script>
 <template>
@@ -52,7 +53,7 @@ async function allocate() {
         @reload="load()"
         @next="load(true)"
       />
-      <button v-if="!assigned && rows.length" class="primary" :disabled="session.busy" @tap="allocate">
+      <button v-if="session.me?.eligible && rows[0]?.giftStatus === '开放申请'" class="primary" :disabled="session.busy" @tap="allocate">
         发起分配
       </button>
     </view>

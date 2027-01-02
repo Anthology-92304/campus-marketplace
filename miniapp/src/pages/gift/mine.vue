@@ -12,7 +12,7 @@ onShow(() => {
   load()
 })
 function queue(g: Gift) {
-  uni.setStorageSync('gift.queue', { listingId: g.listingId, name: g.name, giftStatus: g.giftStatus })
+  uni.setStorageSync('gift.queue', { listingId: g.listingId, name: g.name })
   go('queue', g.listingId)
 }
 function edit(g: Gift) {

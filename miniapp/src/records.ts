@@ -1,6 +1,7 @@
 export type Claim = {
   applicationId: number
   listingId: number
+  giftStatus?: string
   handoverId?: number
   nickname: string
   name: string

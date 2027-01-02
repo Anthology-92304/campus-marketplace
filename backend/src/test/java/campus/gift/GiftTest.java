@@ -177,7 +177,10 @@ class GiftTest {
     apply(3, id);
     long last = apply(4, id);
     long first = allocate(id);
+    String queue = "/api/v1/gifts/" + id + "/claims";
+    assertEquals("待交接", call(1, get(queue), null, 200, null).at("/items/0/giftStatus").asText());
     send(2, "/handovers/" + first + "/cancel", null, 200);
+    assertEquals("开放申请", call(1, get(queue), null, 200, null).at("/items/0/giftStatus").asText());
     long second = allocate(id);
     assertNotEquals(first, second);
     send(1, "/handovers/" + first + "/complete", null, 409);
