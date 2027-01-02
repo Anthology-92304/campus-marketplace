@@ -11,11 +11,15 @@ import org.springframework.scheduling.annotation.*;
 import org.springframework.stereotype.*;
 import org.springframework.web.bind.annotation.*;
 
-@Profile("demo")
+@Profile({"demo","campus"})
 @RestController
 @RequestMapping("/api/v1/demo")
 class Demo implements Common {
   final Db db;
+  @org.springframework.beans.factory.annotation.Autowired(required=false)
+  CampusIdentity campus;
+  @org.springframework.beans.factory.annotation.Autowired
+  jakarta.servlet.http.HttpServletRequest request;
   final Map<String, Long> sessions = new ConcurrentHashMap<>();
 
   Demo(Db db) {
@@ -24,11 +28,13 @@ class Demo implements Common {
 
   @GetMapping("/users")
   Object users() {
+    if (campus!=null) throw new Fault(404,"统一账号模式已停用演示身份");
     return db.list("select * from demo_user");
   }
 
   @PostMapping("/login/{id}")
   Row login(@PathVariable long id) {
+    if (campus!=null) throw new Fault(404,"请从用户中心登录");
     Row u = profile(id);
     String key = UUID.randomUUID().toString();
     sessions.put(key, id);
@@ -39,16 +45,53 @@ class Demo implements Common {
   }
 
   public long user(String token) {
+    if (campus!=null) {
+      var actor=campus.current(token);
+      String path=request.getRequestURI();
+      if (path.startsWith("/api/v1/admin/") && !actor.moderator())
+        throw new Fault(403,"需要管理员权限");
+      boolean write=!"GET".equals(request.getMethod());
+      if (write && !actor.moderator()) {
+        String action=actionFor(path);
+        if (!actor.verified() || (action!=null && !actor.permissions().contains(action)))
+          throw new Fault(403,"请先完成校园认证并检查功能权限");
+      }
+      request.setAttribute("campus.actor",actor);
+      return actor.id();
+    }
     Long u = sessions.get(token);
     if (u == null) throw new Fault(401, "请先登录");
     return u;
   }
 
+  private static String actionFor(String path) {
+    if (path.endsWith("/withdraw") && path.contains("/intents/")) return null;
+    if (path.startsWith("/api/v1/items") || path.startsWith("/api/v1/intents/")
+        || path.endsWith("/handover") || path.equals("/api/v1/trades/links")) return "SELL";
+    if (path.contains("/conversations")) return "MESSAGE";
+    // Order membership still governs cancellation and evidence after a feature restriction.
+    if (path.contains("/cancellations") || path.contains("/return-") || path.endsWith("/disputes")
+        || path.endsWith("/cleared") || path.endsWith("/files")) return null;
+    return "BUY";
+  }
+
+  private CampusIdentity.Member member(long uid) {
+    if (org.springframework.web.context.request.RequestContextHolder.getRequestAttributes()!=null
+        && request.getAttribute("campus.actor") instanceof CampusIdentity.Member actor && actor.id()==uid)
+      return actor;
+    return campus.member(uid);
+  }
+
   public boolean admin(long uid) {
+    if (campus!=null) return member(uid).moderator();
     return db.one("select admin from demo_user where id=?", uid).is("admin", "1", "true");
   }
 
   public Row profile(long uid) {
+    if (campus!=null) {
+      var m=member(uid);
+      return row("id",uid,"nickname",m.nickname(),"verified",m.verified());
+    }
     return db.one("select id,nickname,1 verified from demo_user where id=?", uid);
   }
 
@@ -92,7 +135,7 @@ class Demo implements Common {
                 + " visibilityStatus='公开' and approvedVersion=contentVersion and deletedAt is null",
             ref)
         == null) {
-      long u = user(auth.isBlank() ? token : auth);
+      long u = user(campus==null && auth.isBlank() ? token : auth);
       permit(
           u == f.n("owner")
               || admin(u)

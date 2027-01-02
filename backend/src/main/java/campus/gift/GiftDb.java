@@ -41,7 +41,38 @@ class GiftDb {
     }
   }
 
+  @org.springframework.beans.factory.annotation.Autowired(required=false)
+  CampusIdentity campus;
+
+  // For the integrated profile the account table is a display and queue projection only.
+  private long authenticated(String bearer) {
+    var member=campus.current(bearer);
+    long id=member.id();
+    if (count("select count(*) from gift_account where id=?",id)==0) {
+      sql.update("""
+          insert into gift_account(id,nickname,eligible,moderator) values(?,?,?,?)
+          on duplicate key update nickname=?
+          """,id,member.nickname(),member.eligible() || member.moderator(),member.moderator(),member.nickname());
+    }
+    sync(member);
+    request.setAttribute("campus.actor",id);
+    request.setAttribute("campus.member",member);
+    return id;
+  }
+
+  void sync(CampusIdentity.Member member) {
+    boolean enabled=member.eligible() || member.moderator();
+    sql.update("""
+        update gift_account set nickname=?,eligible=?,moderator=?
+        where id=? and (nickname<>? or eligible<>? or moderator<>?)
+        """,member.nickname(),enabled,member.moderator(),member.id(),member.nickname(),enabled,member.moderator());
+  }
+
   long user() {
+    if (campus!=null) {
+      Object actor=request.getAttribute("campus.actor");
+      return actor==null?authenticated(request.getHeader("Authorization")):(Long)actor;
+    }
     String bearer = request.getHeader("Authorization");
     require(bearer != null && bearer.startsWith("Bearer "), 401, "请先登录");
     List<Long> ids = sql.queryForList(
@@ -114,6 +145,9 @@ class GiftDb {
   // Serialize retries on the actor row. Persist the result in the same transaction as the mutation.
   Object write(String op, Object command, LongFunction<Object> change) {
     long actor = user();
+    if (campus!=null && request.getAttribute("campus.member") instanceof CampusIdentity.Member member
+        && !member.eligible() && !(member.moderator() && op.startsWith("review/")))
+      throw new Failure(403,"请先完成校园认证并检查赠送与私信权限");
     String key = request.getHeader("Idempotency-Key");
     require(key != null && key.matches("[A-Za-z0-9_-]{1,80}"), 400, "缺少有效的请求键");
     return tx.execute(status -> {

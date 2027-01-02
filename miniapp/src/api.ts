@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-export const local = import.meta.env.VITE_GIFT_LOCAL === 'true'
+const campus = import.meta.env.VITE_CAMPUS === 'true'
+export const local = !campus && import.meta.env.VITE_GIFT_LOCAL === 'true'
 let origin = import.meta.env.VITE_API_ORIGIN || ''
 // #ifdef MP-WEIXIN
 if (!origin && local) origin = 'http://127.0.0.1:8080'
@@ -56,7 +57,7 @@ export function api<T>(
   data?: Params,
   key = requestKey(),
 ): Promise<T> {
-  const header = { ...auth(), ...(method === 'GET' ? {} : { 'Idempotency-Key': key }) }
+  const header: Record<string,string> = { ...auth(), ...(method === 'GET' ? {} : { 'Idempotency-Key': key }) }
   return new Promise((resolve, reject) => {
     function attempt(retry: boolean) {
       uni.request({
@@ -67,6 +68,10 @@ export function api<T>(
         header,
         success: (r) => {
           const body = r.data as Result<T>
+          if (campus && r.statusCode === 401 && header.Authorization === 'Bearer ' + token()) {
+            uni.removeStorageSync('accessToken')
+            uni.switchTab({url:'/pages/user/index'})
+          }
           if (r.statusCode === 200 && body.code === 0) resolve(body.data)
           else reject(new Error(body.msg || '请求失败，请刷新后再试'))
         },
@@ -93,6 +98,10 @@ export const useSession = defineStore('gift', () => {
     }
   }
   function choose() {
+    if (campus) {
+      uni.switchTab({url:'/pages/user/index'})
+      return
+    }
     if (!local) return toast('请先在个人中心登录并完成校园认证')
     uni.showActionSheet({
       itemList: ['访客', '林晓', '陈屿', '方晴', '周宁', '审核员'],

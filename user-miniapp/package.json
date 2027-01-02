@@ -5,7 +5,11 @@
   "scripts": {
     "dev:mp-weixin": "uni -p mp-weixin",
     "build:mp-weixin": "uni build -p mp-weixin",
-    "check": "vue-tsc --noEmit"
+    "check": "vue-tsc --noEmit",
+    "prepare": "node scripts/assemble.mjs",
+    "precheck": "node scripts/assemble.mjs",
+    "predev:mp-weixin": "node scripts/assemble.mjs",
+    "prebuild:mp-weixin": "node scripts/assemble.mjs"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-5030920261208003",

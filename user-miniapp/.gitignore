@@ -1,5 +1,12 @@
+# Assembled WeChat resources (scripts/assemble.mjs)
+/src/pages/gift/
+/src/pages/trade/
+/src/gift/
+/src/static/
+/src/gift.css
 node_modules/
 dist/
 .unpackage/
 .env*.local
+!/.env
 project.private.config.json

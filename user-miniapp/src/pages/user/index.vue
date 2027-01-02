@@ -149,6 +149,14 @@ async function submit() {
   notice.value = '操作成功，请重新登录'
 }
 
+function trade() {
+  uni.navigateTo({url:'/pages/trade/index'})
+}
+
+function gifts() {
+  uni.switchTab({url:'/pages/gift/index'})
+}
+
 function manage() {
   uni.navigateTo({url:'/pages/admin/index'})
 }
@@ -175,6 +183,10 @@ function logout(id:string,current:boolean) {
     <view v-if="me" class="summary">
       <view>账号 {{me.id}} · {{names[me.campus]}}</view>
       <view v-if="me.campus==='REJECTED'">退回原因：{{review}}</view>
+      <view class="entry">
+        <button size="mini" @click="trade">二手交易</button>
+        <button size="mini" @click="gifts">免费赠送</button>
+      </view>
       <button v-if="me.moderator" class="submit" @click="manage">进入用户管理</button>
       <view v-for="action in me.permissions" :key="action" class="tag">{{names[action]}}</view>
       <view v-for="point in me.pointIds" :key="point">回收服务点 {{point}}</view>
@@ -241,6 +253,8 @@ function logout(id:string,current:boolean) {
 </template>
 
 <style scoped>
+.entry { display:flex; gap:18rpx; margin:18rpx 0; }
+.entry button { padding:16rpx 28rpx; background:#145949; color:white; border-radius:40rpx; }
 .wrap { max-width: 600px; margin: auto; padding: 52rpx 34rpx; }
 .heading { font-size: 54rpx; font-weight: bold; }
 .summary,.hint { line-height: 1.7; font-size: 26rpx; color: #50675e; margin: 24rpx 0; }

@@ -28,7 +28,7 @@ interface PaymentAdapter {
   Row excludeUnsent(Row input);
 }
 
-@Profile("demo")
+@Profile({"demo","campus"})
 @Component
 class MockChannel implements PaymentAdapter {
   final Db db;

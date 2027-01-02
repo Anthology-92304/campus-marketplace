@@ -20,7 +20,7 @@ interface Cases {
 }
 
 @Component
-@Profile("demo")
+@Profile({"demo","campus"})
 class DemoCases implements Cases {
   final Db d;
 

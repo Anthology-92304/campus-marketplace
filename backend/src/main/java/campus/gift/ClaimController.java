@@ -115,6 +115,18 @@ class ClaimController {
   }
 
   private Long firstEligible(long id) {
+    // Recheck people in FIFO order even when a previous restriction has just expired.
+    if (db.campus!=null) {
+      for (long uid : db.sql.queryForList("""
+          select applicant_id from claim_application where listing_id=? and status='待处理'
+          order by submit_time,application_id
+          """,Long.class,id)) {
+        var member=db.campus.member(uid);
+        db.sync(member);
+        if (member.eligible()) return uid;
+      }
+      return null;
+    }
     var queue = db.sql.queryForList(
       "select c.applicant_id from claim_application c join gift_account a on a.id=c.applicant_id " +
       "where c.listing_id=? and c.status='待处理' and a.eligible=true order by c.submit_time,c.application_id limit 1",

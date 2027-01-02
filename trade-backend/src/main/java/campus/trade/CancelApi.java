@@ -78,13 +78,15 @@ class CancelApi {
   }
 }
 
-@Profile("demo")
+@Profile({"demo","campus"})
 @RestController
 @RequestMapping("/api/v1")
 class ChannelApi {
   final Db db;
   final Funds f;
   final Common c;
+  @org.springframework.beans.factory.annotation.Autowired(required=false)
+  CampusIdentity campus;
   final MockChannel g;
   final Cancellation x;
 
@@ -155,6 +157,7 @@ class ChannelApi {
 
   @PostMapping("/demo/scenario")
   Row scenario(@RequestHeader("Authorization") String auth, @RequestBody Row b) {
+    if (campus!=null) throw new Fault(403,"联调环境已停用演示场景和模拟回调");
     permit(c.admin(c.user(auth)));
     check(b.is("result", "FAILED", "UNKNOWN", "SUCCESS"));
     g.next.put(b.need("action"), b.s("result"));
@@ -165,6 +168,7 @@ class ChannelApi {
   // state.
   @PostMapping("/demo/resolve")
   Row resolve(@RequestHeader("Authorization") String auth, @RequestBody Row b) {
+    if (campus!=null) throw new Fault(403,"联调环境已停用演示场景和模拟回调");
     permit(c.admin(c.user(auth)));
     String op = b.need("operationId");
     Row r = g.query(op);
@@ -200,6 +204,7 @@ class ChannelApi {
 
   @PostMapping("/payments/callback")
   Row callback(@RequestHeader("Authorization") String auth, @RequestBody Row b) {
+    if (campus!=null) throw new Fault(403,"联调环境已停用演示场景和模拟回调");
     permit(c.admin(c.user(auth)));
     String op = b.need("operationId");
     Row a = db.one("select * from payment_operation where operationId=?", op);

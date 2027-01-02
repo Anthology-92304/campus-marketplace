@@ -5,7 +5,8 @@ import TradeImage from "./TradeImage.vue";
 import { onShow, onLoad, onUnload } from "@dcloudio/uni-app";
 type Data = Record<string, any>;
 const base = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8080/api/v1";
-const session = ref<Data>(uni.getStorageSync("trade-session") || {}),
+const campus = import.meta.env.VITE_CAMPUS === "true";
+const session = ref<Data>(campus ? {} : uni.getStorageSync("trade-session") || {}),
   mode = ref("交易广场"),
   list = ref<Data[]>([]),
   item = ref<Data>({}),
@@ -133,12 +134,13 @@ async function api(
         reject(Error("核查未完成，请联网后重试核查"));
       }
     };
+    const bearer = session.value.token || "";
     uni.request({
       url: base + path,
       method: method as any,
       data,
       header: {
-        Authorization: session.value.token || "",
+        Authorization: bearer,
         "Idempotency-Key": lookup || key,
       },
       success(r) {
@@ -150,7 +152,10 @@ async function api(
         keys.delete(fingerprint);
         if (r.statusCode === 401) {
           session.value = {};
-          uni.removeStorageSync("trade-session");
+          if (campus) {
+            if (uni.getStorageSync("accessToken") === bearer.slice(7)) uni.removeStorageSync("accessToken");
+            userCenter();
+          } else uni.removeStorageSync("trade-session");
         }
         if (v.code === "HANDOVER_CONFLICT") {
           uni.showModal({ content: v.msg, showCancel: false });
@@ -183,6 +188,7 @@ async function page(name: string, r: Data = {}): Promise<void> {
     name = "演示身份";
   pageRead = () => page(name, r);
   let rows: Data[] = [];
+  if (campus && name === "演示身份") return userCenter();
   if (name === "演示身份") rows = await api("/demo/users");
   if (["交易广场", "我的商品", "审核"].includes(name)) {
     const res = await api(
@@ -297,7 +303,46 @@ async function page(name: string, r: Data = {}): Promise<void> {
 function go(name: string, r: Data = {}) {
   run(() => page(name, r));
 }
+function userCenter() {
+  uni.switchTab({ url:"/pages/user/index" });
+}
+
+async function refreshCampus() {
+  const token=uni.getStorageSync("accessToken");
+  if (!token) {
+    session.value={};
+    return userCenter();
+  }
+  if (session.value.token && session.value.token!=="Bearer "+token) {
+    session.value={};
+    return uni.reLaunch({url:"/pages/trade/index"});
+  }
+  try {
+    const me=await new Promise<Data>((resolve,reject) => {
+      uni.request({
+        url:(import.meta.env.VITE_USER_API || "http://127.0.0.1:8081/api/v1")+"/me",
+        header:{Authorization:"Bearer "+token},
+        success:r=>{
+          if (r.statusCode===401 && token===uni.getStorageSync("accessToken")) uni.removeStorageSync("accessToken");
+          if (r.statusCode!==200) reject(new Error((r.data as Data)?.msg || "请重新登录"));
+          else resolve((r.data as Data).data);
+        },
+        fail:()=>reject(new Error("无法连接用户服务")),
+      });
+    });
+    if (token!==uni.getStorageSync("accessToken")) return userCenter();
+    session.value={ id:me.id, nickname:me.nickname, token:"Bearer "+token, admin:me.moderator };
+    if (pendingRef) return run(openPayment);
+    showTrade();
+  } catch(e) {
+    session.value={};
+    uni.showToast({title:(e as Error).message,icon:"none"});
+    userCenter();
+  }
+}
+
 function login(id: number) {
+  if (campus) return userCenter();
   run(async () => {
     session.value = await post("/demo/login/" + id);
     uni.setStorageSync("trade-session", session.value);
@@ -431,13 +476,17 @@ function reconnect(s: { isConnected: boolean }) {
 uni.onNetworkStatusChange(reconnect);
 onUnload(() => uni.offNetworkStatusChange(reconnect));
 onShow(() => {
+  if (campus) void refreshCampus();
+  else showTrade();
+});
+function showTrade() {
   if (mode.value === "模拟付款") go("订单详情", orderData.value);
   else if (mode.value === "我的会话") go(mode.value);
   else if (mode.value === "异议核查") go(mode.value);
   else if (mode.value === "站内会话") go(mode.value, chat.value);
   else if (mode.value === "订单详情") go(mode.value, orderData.value);
   else if (tabs.includes(mode.value)) go(mode.value);
-});
+}
 const uniTop = uni.getSystemInfoSync().statusBarHeight || 0,
   expanded = ref(false);
 const chat = ref<Data>({}),
@@ -659,7 +708,7 @@ async function openPayment() {
 onLoad((q: any) => {
   if (q?.ref) {
     pendingRef = q.ref;
-    run(async () => (session.value.id ? openPayment() : page("演示身份")));
+    if (!campus) run(async () => (session.value.id ? openPayment() : page("演示身份")));
   }
 });
 const hasChoice = (r: Data) => !!r.choices?.length;
@@ -885,7 +934,7 @@ function linkLabel(r: Data) {
           ><view v-if="special" id="screenStart" />
           <view v-if="!special" class="row between"
             ><button @click="go('演示身份')">
-              {{ session.nickname || "登录" }} · 模拟环境</button
+              {{ session.nickname || "登录" }} · {{ campus ? "用户中心" : "模拟环境" }}</button
             ><button
               v-if="session.demo && session.admin"
               @click="go('异议核查')"
