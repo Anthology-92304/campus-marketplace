@@ -122,6 +122,8 @@ class ItemService {
       if (action.equals("review")) permit(common.admin(u));
       else permit(i.n("sellerId") == u);
       check(i.n("contentVersion") == b.n("contentVersion") && s.is("saleStatus", "在售"));
+      // A seller cannot turn a platform restriction into a publishable withdrawal.
+      check(i.is("visibilityStatus","公开","待审核","已下架","审核未通过"));
       switch (action) {
         case "withdraw", "delete" -> {
           db.update(
@@ -136,8 +138,15 @@ class ItemService {
           return row("itemId", id);
         }
         case "review" -> {
-          check(i.is("visibilityStatus", "待审核"));
           boolean pass = Boolean.TRUE.equals(b.get("approve"));
+          if (!i.is("visibilityStatus", "待审核")) {
+            // The local demo has no public audit store. Only use an attributable receipt.
+            check(i.is("visibilityStatus",pass ? "公开" : "审核未通过"));
+            Row prior=db.find("select response from request_replay where actor=? and fingerprint=?"
+                +" and response->>'$.scope'=? limit 1",u,hash(canonical(b)),"review/"+id);
+            check(prior!=null);
+            return prior.sub("response").sub("value");
+          }
           db.update(
               "update item set visibilityStatus=?,approvedVersion=? where itemId=?",
               pass ? "公开" : "审核未通过",

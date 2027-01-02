@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 
 @org.springframework.boot.autoconfigure.SpringBootApplication
 @EnableScheduling
+@EnableAsync
 public class Market {
   public static void main(String[] args) {
     org.springframework.boot.SpringApplication.run(Market.class, args);

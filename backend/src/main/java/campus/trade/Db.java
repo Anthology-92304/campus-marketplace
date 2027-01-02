@@ -176,29 +176,55 @@ class Db {
     permit(r.n("buyerId") == uid || r.n("sellerId") == uid);
   }
 
+  // Calls from transactional services and tests use the same scoped journal.
   Row write(long actor, String key, String path, Row body, java.util.function.Supplier<Row> work) {
-    if (key == null || key.isBlank() || key.length() > 128) throw new IllegalArgumentException();
-    String fp = hash(path + json(body));
-    return tx.execute(
-        st -> {
-          j.update(
-              "insert into request_replay(actor,token,fingerprint) values(?,?,?) on duplicate key"
-                  + " update actor=actor",
-              actor,
-              key,
-              fp);
-          Row r =
-              one("select * from request_replay where actor=? and token=? for update", actor, key);
-          check(fp.equals(r.s("fingerprint")));
-          if (r.get("response") != null) return r.sub("response");
-          Row result = work.get();
-          update(
-              "update request_replay set response=? where actor=? and token=?",
-              json(result),
-              actor,
-              key);
-          return result;
-        });
+    return replay(actor,key,path,body,()->{},work,false);
+  }
+
+  private static final com.fasterxml.jackson.databind.ObjectMapper ordered =
+      mapper.copy().enable(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+
+  static String canonical(Row body) {
+    try {
+      return ordered.writeValueAsString(body);
+    } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+      throw new IllegalArgumentException(e);
+    }
+  }
+
+  static String prefix(String key) {
+    if(key==null || key.isBlank() || key.length()>128) throw new IllegalArgumentException();
+    return hash(key);
+  }
+
+  // The existing 128-character token holds two fixed length digests. No schema change.
+  Row replay(long actor,String key,String scope,Row body,Runnable access,
+             java.util.function.Supplier<Row> work,boolean external) {
+    String token=prefix(key)+hash(scope);
+    String fp=hash(canonical(body));
+    Row saved=tx.execute(st->{
+      access.run();
+      j.update("insert into request_replay(actor,token,fingerprint) values(?,?,?) on duplicate key update actor=actor",
+          actor,token,fp);
+      Row r=one("select * from request_replay where actor=? and token=? for update",actor,token);
+      check(fp.equals(r.s("fingerprint")));
+      if(r.get("response")!=null) return r.sub("response").sub("value");
+      return external ? null : save(actor,token,scope,work.get());
+    });
+    if(saved!=null) return saved;
+    // Channel calls stay outside the transaction. Existing business keys serialize recovery.
+    Row value=work.get();
+    return tx.execute(st->{
+      access.run();
+      Row prior=one("select response from request_replay where actor=? and token=? for update",actor,token);
+      return prior.get("response")==null ? save(actor,token,scope,value) : prior.sub("response").sub("value");
+    });
+  }
+
+  private Row save(long actor,String token,String scope,Row value) {
+    update("update request_replay set response=? where actor=? and token=?",
+        json(row("scope",scope,"value",value)),actor,token);
+    return value;
   }
 }
 

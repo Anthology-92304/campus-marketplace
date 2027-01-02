@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1")
 class ChatApi {
+  @org.springframework.beans.factory.annotation.Autowired TradeReplay replay;
   final Db d;
   final Common c;
   final IntentService i;
@@ -143,10 +144,10 @@ class ChatApi {
     long u = c.user(a);
     String path = req.getRequestURI();
     return Api.ok(
-        d.write(
-            u,
-            k,
-            path,
+        replay.run(
+            u, k, op==null ? (path.endsWith("/intents")?"intents":"conversations")
+                : op.equals("withdraw")?"withdrawIntent":op,
+            id==null ? b.n("itemId") : id,
             b,
             () -> {
               if (path.endsWith("/intents")) return i.submit(u, b);

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1")
 class Api {
+  @org.springframework.beans.factory.annotation.Autowired TradeReplay replay;
   @org.springframework.beans.factory.annotation.Autowired Db db;
   @org.springframework.beans.factory.annotation.Autowired Common c;
   @org.springframework.beans.factory.annotation.Autowired ItemService items;
@@ -61,6 +62,6 @@ class Api {
         id == null
             ? req.getMethod().equals("POST")
             : id > 0 && (action == null) != req.getMethod().equals("POST"));
-    return ok(db.write(uid, k, op + id, b, () -> items.write(uid, id == null ? 0 : id, op, b)));
+    return ok(replay.run(uid, k, id==null?"new":op, id==null?0:id, b, () -> items.write(uid, id == null ? 0 : id, op, b)));
   }
 }

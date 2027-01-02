@@ -119,6 +119,7 @@ class Funds {
                     order.n("listingId"),
                     order.n("tradeId"));
                 boolean release = a.is("action", "release");
+                if (release) check(order.get("inspectionPausedAt")==null && !DisputeRequests.pending(db,order.n("tradeId")));
                 check(order.is("status", release ? "待确认收货" : "取消处理中"));
                 if (!release)
                   check(db.request(order.n("tradeId")).n("requestId") == ctx.n("requestId"));
@@ -226,7 +227,7 @@ class Funds {
               if (t.is("status", "待付款")) state(id, "待交接");
             }
             case "release" -> {
-              check(t.is("status", "待确认收货"));
+              check(t.is("status", "待确认收货") && t.get("inspectionPausedAt")==null && !DisputeRequests.pending(db,t.n("tradeId")));
               finish(t, ctx.need("mode"));
             }
             case "refund" -> {
@@ -279,6 +280,7 @@ class Funds {
         "update trade_cancellation set executionStatus='成功' where requestId=? and"
             + " confirmationStatus='已同意'",
         q.n("requestId"));
+    db.j.update("update trade_dispute_request set unresolved=0 where tradeId=? and unresolved=1",id);
     state(id, "已取消");
     release(id, locked);
   }

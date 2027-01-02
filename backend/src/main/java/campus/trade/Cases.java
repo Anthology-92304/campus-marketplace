@@ -12,6 +12,12 @@ import org.springframework.stereotype.*;
 import org.springframework.web.bind.annotation.*;
 
 interface Cases {
+  // Local file reservation/validation only. No remote call in the trade transaction.
+  void validateEvidence(Row evidence);
+
+  // Platform must atomically look up or create by key, including after a lost response.
+  long openOnce(String key, long trade, Row application);
+
   Row current(long id, String kind);
 
   long open(long id, Long request, String kind, Row evidence);
@@ -26,6 +32,21 @@ class DemoCases implements Cases {
 
   DemoCases(Db db) {
     d = db;
+  }
+
+  public void validateEvidence(Row evidence) {
+    checkReferences(0,evidence);
+    for(Object ref : (List<?>)evidence.get("images"))
+      check(d.find("select tradeId from trade_dispute_request where progress='待建案' and json_contains(application->'$.images',json_quote(?)) limit 1",ref)==null);
+  }
+
+  public long openOnce(String key, long trade, Row application) {
+    return d.tx.execute(st -> {
+      d.one("select disputeRequestId from trade_dispute_request where disputeRequestId=? and tradeId=? for update",key,trade);
+      Row saved=d.find("select complaintId from demo_complaint where tradeId=? and kind='履约异议' and history->>'$[0].disputeRequestId'=?",trade,key);
+      if(saved!=null) return saved.n("complaintId");
+      return open(trade,null,"履约异议",application);
+    });
   }
 
   public Row current(long id, String kind) {

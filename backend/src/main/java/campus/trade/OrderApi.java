@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1")
 class OrderApi {
+  @org.springframework.beans.factory.annotation.Autowired TradeReplay replay;
   @org.springframework.beans.factory.annotation.Autowired Db d;
   @org.springframework.beans.factory.annotation.Autowired Common c;
   @org.springframework.beans.factory.annotation.Autowired Funds f;
@@ -21,20 +22,17 @@ class OrderApi {
   @org.springframework.beans.factory.annotation.Autowired Fulfillment h;
 
   @PostMapping("/trades/{op:links|offline}")
-  Row create(
+  Row create(@RequestHeader("Idempotency-Key") String key,
       @RequestHeader("Authorization") String a, @PathVariable String op, @RequestBody Row b) {
-    return Api.ok(trades.create(c.user(a), b, op.equals("links")));
+    long u=c.user(a);
+    return Api.ok(replay.run(u,key,op,b.n("conversationId"),b,()->trades.create(u,b,op.equals("links"))));
   }
 
   // Only the caller's committed response can be recovered. Never re-execute a command here.
   @GetMapping("/request-result")
   Row result(@RequestHeader("Authorization") String auth,
              @RequestHeader("Idempotency-Key") String key) {
-    Row saved = d.find("select response from request_replay where actor=? and token=?",
-        c.user(auth), key);
-    return Api.ok(saved == null || saved.get("response") == null
-        ? row("committed", false)
-        : row("committed", true, "result", saved.sub("response")));
+    return Api.ok(replay.lookup(c.user(auth),key));
   }
 
   @GetMapping("/trades")
@@ -84,8 +82,9 @@ class OrderApi {
   }
 
   @PostMapping("/trades/{id}/payments")
-  Row pay(@RequestHeader("Authorization") String a, @PathVariable long id, @RequestBody Row b) {
-    return Api.ok(f.collect(c.user(a), id, b.need("ref")));
+  Row pay(@RequestHeader("Idempotency-Key") String key,@RequestHeader("Authorization") String a, @PathVariable long id, @RequestBody Row b) {
+    long u=c.user(a);
+    return Api.ok(replay.run(u,key,"payments",id,b,()->f.collect(u,id,b.need("ref"))));
   }
 
   @GetMapping("/trades/{id}/payment")
@@ -105,11 +104,12 @@ class OrderApi {
       @PathVariable long id,
       @RequestBody Row b) {
     long u = c.user(a);
-    return Api.ok(d.write(u, key, "handover" + id, b, () -> h.handover(u, id, b)));
+    return Api.ok(replay.run(u,key,"handover",id, b, () -> h.handover(u, id, b)));
   }
 
   @PostMapping("/trades/{id}/receipt")
-  Row receipt(@RequestHeader("Authorization") String a, @PathVariable long id) {
-    return Api.ok(h.receipt(c.user(a), id));
+  Row receipt(@RequestHeader("Idempotency-Key") String key,@RequestHeader("Authorization") String a, @PathVariable long id, @RequestBody(required=false) Row b) {
+    long u=c.user(a);
+    return Api.ok(replay.run(u,key,"receipt",id,b==null?new Row():b,()->h.receipt(u,id)));
   }
 }
