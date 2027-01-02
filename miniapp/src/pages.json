@@ -1,0 +1,129 @@
+{
+  "pages": [
+    {
+      "path": "pages/gift/index",
+      "style": {
+        "navigationBarTitleText": "赠送广场"
+      }
+    },
+    {
+      "path": "pages/gift/detail",
+      "style": {
+        "navigationBarTitleText": "赠品详情"
+      }
+    },
+    {
+      "path": "pages/gift/mine",
+      "style": {
+        "navigationBarTitleText": "我的赠送"
+      }
+    },
+    {
+      "path": "pages/gift/edit",
+      "style": {
+        "navigationBarTitleText": "发布赠品"
+      }
+    },
+    {
+      "path": "pages/gift/review",
+      "style": {
+        "navigationBarTitleText": "审核赠品"
+      }
+    },
+    {
+      "path": "pages/gift/apply",
+      "style": {
+        "navigationBarTitleText": "申请领取"
+      }
+    },
+    {
+      "path": "pages/gift/claims",
+      "style": {
+        "navigationBarTitleText": "我的申请"
+      }
+    },
+    {
+      "path": "pages/gift/queue",
+      "style": {
+        "navigationBarTitleText": "申请管理"
+      }
+    },
+    {
+      "path": "pages/gift/meetings",
+      "style": {
+        "navigationBarTitleText": "我的交接"
+      }
+    },
+    {
+      "path": "pages/gift/handover",
+      "style": {
+        "navigationBarTitleText": "物品交接"
+      }
+    },
+    {
+      "path": "pages/gift/plan",
+      "style": {
+        "navigationBarTitleText": "预约交接"
+      }
+    },
+    {
+      "path": "pages/gift/chat",
+      "style": {
+        "navigationBarTitleText": "站内会话"
+      }
+    },
+    {
+      "path": "pages/gift/report",
+      "style": {
+        "navigationBarTitleText": "投诉反馈"
+      }
+    },
+    {
+      "path": "pages/gift/notices",
+      "style": {
+        "navigationBarTitleText": "站内通知"
+      }
+    }
+  ],
+  "tabBar": {
+    "color": "#747568",
+    "selectedColor": "#596535",
+    "backgroundColor": "#faf9f4",
+    "list": [
+      {
+        "pagePath": "pages/gift/index",
+        "text": "赠送广场",
+        "iconPath": "static/market0.png",
+        "selectedIconPath": "static/market1.png"
+      },
+      {
+        "pagePath": "pages/gift/claims",
+        "text": "我的申请",
+        "iconPath": "static/claim0.png",
+        "selectedIconPath": "static/claim1.png"
+      },
+      {
+        "pagePath": "pages/gift/mine",
+        "text": "我的赠送",
+        "iconPath": "static/mine0.png",
+        "selectedIconPath": "static/mine1.png"
+      },
+      {
+        "pagePath": "pages/gift/meetings",
+        "text": "我的交接",
+        "iconPath": "static/meet0.png",
+        "selectedIconPath": "static/meet1.png"
+      }
+    ]
+  },
+  "globalStyle": {
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f3f2eb"
+  },
+  "easycom": {
+    "custom": {
+      "^uni-(.*)": "@dcloudio/uni-ui/lib/uni-$1/uni-$1.vue"
+    }
+  }
+}

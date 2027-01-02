@@ -1,0 +1,30 @@
+export type Handover = {
+  handoverId: number
+  itemId: number
+  sellerId: number
+  applicantId: number
+  name: string
+  images: string[]
+  donor: string
+  recipient: string
+  status: string
+  conversationId?: number
+  meetingPlace?: string
+  meetingTime?: string
+  planVersion: number
+  proposerId?: number
+  appointmentStatus: string
+  arrangementMode: string
+  finishTime?: string
+}
+export const peer = (h: Handover, user?: number) => (h.sellerId === user ? h.recipient : h.donor)
+export const canConfirm = (h: Handover, user: number) =>
+  h.status === '待交接' &&
+  h.appointmentStatus === '待确认' &&
+  h.proposerId !== user &&
+  [h.sellerId, h.applicantId].includes(user)
+export function appointment(date: string, time: string, place: string, planVersion: number) {
+  const meetingTime = date + 'T' + time + ':00+08:00'
+  if (!place.trim() || !(Date.parse(meetingTime) > Date.now())) throw new Error('请填写未来时间和交接地点')
+  return { meetingTime, meetingPlace: place.trim(), planVersion }
+}
