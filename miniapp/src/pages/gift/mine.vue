@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
+import { canEditGift } from '../../records'
 import Account from '../../components/Account.vue'
 import ListEnd from '../../components/ListEnd.vue'
 import Photo from '../../components/Photo.vue'
@@ -39,7 +40,7 @@ function edit(g: Gift) {
       <view class="controls row">
         <button v-if="g.claimCount" class="mini" @tap="queue(g)">管理申请（{{ g.claimCount }}）</button>
         <button
-          v-if="g.visibilityStatus === '已退回' || (g.giftStatus === '开放申请' && !g.claimCount)"
+          v-if="canEditGift(g)"
           class="secondary"
           @tap="edit(g)"
         >

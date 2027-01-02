@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { api, useSession, ask, go, toast } from '../../api'
-import { peer, canConfirm, type Handover } from '../../meeting'
+import { peer, canConfirm, appointmentSummary, type Handover } from '../../meeting'
 import { stamp } from '../../records'
 import Photo from '../../components/Photo.vue'
 const session = useSession(),
@@ -23,7 +23,7 @@ onShow(() =>
 const prompts = {
   confirm: ['确认预约', '请核对时间和地点。确认预约后仍须完成线下交接。'],
   cancel: ['取消交接', '本次获选资格和预约将取消，符合开放条件时其他申请保留原顺序。'],
-  complete: ['确认已交付', '请确认实物已交给获选同学。确认后其他待处理申请将结束。'],
+  complete: ['确认已交付', '确认实物已交给获选同学后，未确认的预约和其余待处理申请将一并结束。'],
 }
 async function act(action: keyof typeof prompts) {
   const [title, body] = prompts[action]
@@ -61,7 +61,7 @@ async function act(action: keyof typeof prompts) {
     </button>
     <view class="card">
       <view class="row between"
-        ><text class="name">交接安排</text><text class="status">{{ h.appointmentStatus }}</text></view
+        ><text class="name">交接安排</text><text class="status">{{ appointmentSummary(h) }}</text></view
       >
       <view class="line">{{ stamp(h.meetingTime) }}</view>
       <view class="line">{{ h.meetingPlace || '尚未约定地点' }}</view>
@@ -74,6 +74,7 @@ async function act(action: keyof typeof prompts) {
           <button v-if="canConfirm(h, session.me.id)" class="mini" @tap="act('confirm')">确认预约</button>
         </view>
       </view>
+      <view v-if="h.cancelReason" class="line">交接取消原因 · {{ h.cancelReason }}</view>
       <view v-if="h.finishTime" class="line">交付完成 · {{ stamp(h.finishTime) }}</view>
     </view>
     <view v-if="h.status === '待交接'">

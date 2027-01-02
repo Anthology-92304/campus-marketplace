@@ -14,6 +14,8 @@ export type Handover = {
   planVersion: number
   proposerId?: number
   appointmentStatus: string
+  appointmentEndReason?: string
+  cancelReason?: string
   arrangementMode: string
   finishTime?: string
 }
@@ -27,4 +29,10 @@ export function appointment(date: string, time: string, place: string, planVersi
   const meetingTime = date + 'T' + time + ':00+08:00'
   if (!place.trim() || !(Date.parse(meetingTime) > Date.now())) throw new Error('请填写未来时间和交接地点')
   return { meetingTime, meetingPlace: place.trim(), planVersion }
+}
+
+export function appointmentSummary(plan: Pick<Handover, 'appointmentStatus' | 'appointmentEndReason'>) {
+  if (plan.appointmentStatus !== '已取消') return plan.appointmentStatus
+  if (plan.appointmentEndReason === '已交付') return '已交付，未确认的预约已结束'
+  return plan.appointmentEndReason || '已取消'
 }
