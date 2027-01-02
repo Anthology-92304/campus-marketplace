@@ -19,6 +19,9 @@ async function request(user, path, payload, status = 200) {
   return json.data
 }
 
+const moderator = await request(5, '/gift-profile')
+assert.equal(moderator.moderator, true)
+assert.equal(moderator.eligible, false)
 const file = new FormData()
 file.append(
   'file',
@@ -45,6 +48,7 @@ const approved = await request(5, reviewPath, approve)
 assert.deepEqual(await request(5, reviewPath, approve), approved)
 assert.ok((await request(5, '/gift-reviews?visibilityStatus=已公开')).items.some((g) => g.listingId === listingId))
 assert.equal((await request(2, gift)).canApply, true)
+await request(5, '/claims', { listingId }, 403)
 assert.equal((await fetch(address + '/files/' + ref)).status, 200)
 const { applicationId } = await request(2, '/claims', { listingId })
 await request(3, '/claims', { listingId })

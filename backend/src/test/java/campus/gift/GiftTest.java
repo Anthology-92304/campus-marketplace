@@ -441,7 +441,7 @@ class GiftTest {
         Map.of("decision", "停止展示", "contentVersion", 1, "reason", "违反规定"), 200);
     } finally {
       db.campus = null;
-      db.sql.update("update gift_account set eligible=true where id=5");
+      db.sql.update("update gift_account set eligible=false where id=5");
     }
   }
 

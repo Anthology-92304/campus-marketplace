@@ -18,9 +18,10 @@ class LocalAccounts implements CommandLineRunner {
     String[] names = { "林晓", "陈屿", "方晴", "周宁", "审核员" };
     for (int i = 1; i <= names.length; i++) {
       db.sql.update(
-        "merge into gift_account(id,nickname,eligible,moderator) key(id) values(?,?,true,?)",
+        "merge into gift_account(id,nickname,eligible,moderator) key(id) values(?,?,?,?)",
         i,
         names[i - 1],
+        i != 5,
         i == 5
       );
       db.sql.update(
