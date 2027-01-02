@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS gift_handover (
   handover_id BIGINT AUTO_INCREMENT PRIMARY KEY, application_id BIGINT NOT NULL UNIQUE,
   conversation_id BIGINT UNIQUE, arrangement_mode VARCHAR(24) NOT NULL DEFAULT '自行约定',
   appointment_status VARCHAR(24) NOT NULL DEFAULT '未预约', plan_version INT NOT NULL DEFAULT 0,
+  appointment_end_reason VARCHAR(100),
   proposer_id BIGINT, meeting_time DATETIME, meeting_place VARCHAR(120),
   status VARCHAR(24) NOT NULL DEFAULT '待交接', cancel_reason VARCHAR(500), finish_time DATETIME(3),
   FOREIGN KEY(application_id) REFERENCES claim_application(application_id)

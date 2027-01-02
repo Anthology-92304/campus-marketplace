@@ -31,6 +31,22 @@ class Api {
     if (!valid) throw new Failure(status, message);
   }
 
+  static class PlanConflict extends Failure {
+    final Map<String, Object> latest;
+
+    PlanConflict(Object version, Object status) {
+      super(409, "预约已变更，请核对新安排");
+      latest = Map.of("planVersion", version, "appointmentStatus", status);
+    }
+  }
+
+  @ExceptionHandler(PlanConflict.class)
+  ResponseEntity<?> planConflict(PlanConflict e) {
+    return ResponseEntity.status(409).body(
+      Map.of("code", "PLAN_VERSION_CONFLICT", "msg", e.getMessage(), "data", e.latest)
+    );
+  }
+
   @ExceptionHandler(Failure.class)
   ResponseEntity<?> failure(Failure e) {
     return ResponseEntity.status(e.status).body(Map.of("code", e.status, "msg", e.getMessage()));

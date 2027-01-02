@@ -158,10 +158,14 @@ class GiftTest {
       "2098-01-01T12:00+08:00",
       java.time.OffsetDateTime.parse(send(2, h + "/plans", plan, 200).get("meetingTime").asText()).toString()
     );
-    send(1, h + "/confirm", Map.of("planVersion", 1), 409);
+    var conflict = send(1, h + "/confirm", Map.of("planVersion", 1), 409);
+    assertEquals(2, conflict.path("planVersion").asInt());
+    assertEquals("待确认", conflict.path("appointmentStatus").asText());
     assertEquals("待交接", send(1, h + "/confirm", Map.of("planVersion", 2), 200).get("status").asText());
     send(2, h + "/complete", null, 403);
     var done = send(1, h + "/complete", null, 200);
+    assertEquals("已确认", done.path("appointmentStatus").asText());
+    assertTrue(done.path("appointmentEndReason").isNull());
     assertEquals(done.get("finishTime"), send(1, h + "/complete", null, 200).get("finishTime"));
     send(2, h + "/cancel", null, 409);
   }
@@ -272,4 +276,27 @@ class GiftTest {
       db.one("select gift_status from gift_listing where listing_id=?", listing).get("giftStatus")
     );
   }
+
+  @Test
+  void deliveryEndsOnlyUnconfirmedPlans() throws Exception {
+    long id = publish();
+    apply(2, id);
+    String h = "/handovers/" + allocate(id);
+    var plan = Map.of("planVersion", 0, "meetingPlace", "图书馆",
+      "meetingTime", java.time.OffsetDateTime.now().plusDays(1).toString());
+    send(2, h + "/plans", plan, 200);
+    var done = send(1, h + "/complete", null, 200);
+    assertEquals("已取消", done.path("appointmentStatus").asText());
+    assertEquals("已交付", done.path("appointmentEndReason").asText());
+    assertTrue(done.path("cancelReason").isNull());
+    send(1, h + "/confirm", Map.of("planVersion", 1), 409);
+    assertEquals(done, send(1, h + "/complete", null, 200));
+
+    long direct = publish();
+    apply(2, direct);
+    var directResult = send(1, "/handovers/" + allocate(direct) + "/complete", null, 200);
+    assertEquals("未预约", directResult.path("appointmentStatus").asText());
+    assertTrue(directResult.path("appointmentEndReason").isNull());
+  }
+
 }

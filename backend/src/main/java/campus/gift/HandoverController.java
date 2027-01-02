@@ -63,7 +63,7 @@ class HandoverController {
   record Version(@NotNull @PositiveOrZero Integer planVersion) {}
 
   record Plan(
-    @NotNull @Future OffsetDateTime meetingTime,
+    @NotNull OffsetDateTime meetingTime,
     @NotBlank @Size(max = 120) String meetingPlace,
     @NotNull @PositiveOrZero Integer planVersion
   ) {}
@@ -75,10 +75,19 @@ class HandoverController {
     db.notify(other, (long) h.get("listingId"), "《" + h.get("name") + "》" + message);
   }
 
+  private void checkPlan(Map<String, Object> h, int version) {
+    require("待交接".equals(h.get("status")), 409, "交接已结束");
+    if (!Objects.equals(h.get("planVersion"), version)) {
+      throw new PlanConflict(h.get("planVersion"), h.get("appointmentStatus"));
+    }
+  }
+
   @PostMapping("/{id}/plans")
   Object propose(@PathVariable long id, @RequestBody @Valid Plan p) {
     return db.write("plan/" + id, p, actor -> {
       var h = participant(db, id, actor, true);
+      checkPlan(h, p.planVersion());
+      require(p.meetingTime().isAfter(OffsetDateTime.now()), 400, "请选择未来的预约时间");
       require(
         db.sql.update(
           "update gift_handover set arrangement_mode='平台预约',appointment_status='待确认'," +
@@ -103,7 +112,7 @@ class HandoverController {
   Object confirm(@PathVariable long id, @RequestBody @Valid Version v) {
     return db.write("confirm/" + id, v, actor -> {
       var h = participant(db, id, actor, true);
-      require(v.planVersion().equals(h.get("planVersion")), 409, "预约版本已变化");
+      checkPlan(h, v.planVersion());
       require(!Objects.equals(actor, h.get("proposerId")), 403, "请等待对方确认");
       require(
         db.sql.update(
@@ -146,17 +155,17 @@ class HandoverController {
       boolean reopen =
         !complete && db.count("select count(*)" + JOIN + "where g.listing_id=? and " + PUBLIC, listing) == 1;
       String next = complete ? "已完成" : reopen ? "开放申请" : "已关闭";
-      String appointment = !complete && !"未预约".equals(h.get("appointmentStatus"))
-        ? "已取消"
-        : (String) h.get("appointmentStatus");
+      String appointment = (String) h.get("appointmentStatus");
+      boolean endPlan = "待确认".equals(appointment) || (!complete && "已确认".equals(appointment));
       require(
         db.sql.update(
-          "update gift_handover set status=?,cancel_reason=?,finish_time=?,appointment_status=? " +
+          "update gift_handover set status=?,cancel_reason=?,finish_time=?,appointment_status=?,appointment_end_reason=? " +
           "where handover_id=? and status='待交接'",
           result,
           reason,
           complete ? LocalDateTime.now(GiftDb.ZONE) : null,
-          appointment,
+          endPlan ? "已取消" : appointment,
+          endPlan ? (complete ? "已交付" : "交接已取消") : null,
           id
         ) ==
         1,
