@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
     matchIfMissing = true)
 class Recovery {
   @org.springframework.beans.factory.annotation.Autowired Cancellation cancel;
+  @org.springframework.beans.factory.annotation.Autowired DisputeRequests requests;
   final Db d;
   final TradeService t;
   final Funds f;
@@ -39,6 +40,9 @@ class Recovery {
   }
 
   @Scheduled(fixedDelay = 15000)
+  void retryDisputes() { requests.recover(); }
+
+  @Scheduled(fixedDelay = 15000)
   void run() {
     each(
         d.list(
@@ -54,7 +58,7 @@ class Recovery {
             d.now()),
         r -> f.expire(r.n("tradeId")));
     each(
-        d.list("select tradeId from trade where status='待确认收货' and inspectionDeadline<=?", d.now()),
+        d.list("select tradeId from trade where status='待确认收货' and inspectionPausedAt is null and inspectionDeadline<=? and not exists (select 1 from trade_dispute_request r where r.tradeId=trade.tradeId and r.unresolved=1)", d.now()),
         r -> h.receipt(null, r.n("tradeId")));
     each(
         d.list("select tradeId from trade where status='取消处理中'"),

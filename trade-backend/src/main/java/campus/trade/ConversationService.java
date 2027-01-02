@@ -36,13 +36,14 @@ class ConversationService {
 
   Row send(long uid, long id, Row b) {
     Row s = db.lock(chat(id).n("itemId"));
-    Row r = db.one("select * from conversation where conversationId=? for update", id);
+    Row r = db.one("select * from conversation where conversationId=? and conversationType='交易' for update", id);
     db.member(r, uid);
     String type = b.need("type");
     Row content;
     Long reply = null;
     if (type.equals("plan")) {
       permit(uid == r.n("sellerId"));
+      db.one(ItemService.SELECT + ItemService.PUBLIC + " and i.itemId=?", r.n("itemId"));
       Row previous =
           db.find(
               "select t.status,t.tradeId,coalesce(p.resultTime,pp.expireTime) ended from trade t"
@@ -82,6 +83,7 @@ class ConversationService {
               b.s("paymentMethod"));
     } else if (type.equals("confirm")) {
       permit(uid == r.n("buyerId"));
+      db.one(ItemService.SELECT + ItemService.PUBLIC + " and i.itemId=?", r.n("itemId"));
       reply = b.n("messageId");
       Row plan = latest(id, "plan");
       check(plan != null && plan.n("messageId") == reply);

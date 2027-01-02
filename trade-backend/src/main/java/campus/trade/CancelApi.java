@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1")
 class CancelApi {
+  @org.springframework.beans.factory.annotation.Autowired TradeReplay replay;
   final Db d;
   final Common c;
   final Cancellation x;
@@ -50,10 +51,8 @@ class CancelApi {
       @RequestBody Row b) {
     long u = c.user(a);
     Row res =
-        d.write(
-            u,
-            key,
-            op + id,
+        replay.run(
+            u,key,op,id,
             b,
             () ->
                 switch (op) {
@@ -62,18 +61,25 @@ class CancelApi {
                   case "disputes", "decision" -> cases.process(u, id, b, op.equals("decision"));
                   default -> x.proof(u, id, op, b);
                 });
-    long tid = op.equals("reply") ? res.n("tradeId") : id;
-    x.advance(tid);
-    if (op.equals("reply")) {
-      Row q = d.one("select * from trade_cancellation where requestId=?", id),
-          ctx = q.sub("processContext");
-      if (ctx.containsKey("factId") && !ctx.containsKey("delivery")) {
-        res.put("complaintId", ctx.get("factId"));
+    // Capture the first post-commit outcome. A retry must not advance a later cancellation.
+    if (!res.containsKey("disputeRequestId")) {
+      res = replay.finish(u,key,op,id,b,res,initial -> {
+        long tid=initial.n("tradeId");
+        x.advance(tid);
+        if (op.equals("reply")) {
+          Row ctx=d.one("select processContext from trade_cancellation where requestId=?",id).sub("processContext");
+          if (ctx.containsKey("factId") && !ctx.containsKey("delivery")) {
+            initial.put("complaintId",ctx.get("factId"));
+            return initial;
+          }
+        }
+        initial.put("status",d.one("select status from trade where tradeId=?",tid).s("status"));
+        return initial;
+      });
+      if (op.equals("reply") && res.containsKey("complaintId"))
         return ResponseEntity.status(409)
-            .body(row("code", "HANDOVER_CONFLICT", "msg", "答复已保存，待平台核查交付事实", "data", res));
-      }
+            .body(row("code","HANDOVER_CONFLICT","msg","答复已保存，待平台核查交付事实","data",res));
     }
-    res.put("status", d.one("select status from trade where tradeId=?", tid).s("status"));
     return ResponseEntity.ok(Api.ok(res));
   }
 }
@@ -142,15 +148,17 @@ class ChannelApi {
             choices.add("核实从未交付");
           if (ctx.containsKey("returnTime") && ctx.is("review","退货核实","补充证据","申请复核")
               && (!ctx.is("review","申请复核") || reviewer != ctx.n("reviewer"))) {
-            choices.addAll(List.of("确认退回", "暂未证实"));
+            choices.add("确认退回");
+            if (!ctx.is("review","申请复核")) choices.add("暂未证实");
             if (ctx.is("review","申请复核")) choices.add("最终未退回");
           }
         }
       }
     } else if (reviewer != null && !fact && f.op(id,"release")==null) {
-      if (t.is("status","待确认收货") && r.is("status","待核实")
-          && db.now().isBefore(t.time("inspectionDeadline"))) choices.add("受理");
-      if (t.is("status","异议处理中")) choices.addAll(List.of("继续履约","协商取消"));
+      if (t.is("status","异议处理中") && db.find("select tradeId from trade_dispute_request where tradeId=? and complaintId=? and unresolved=1",id,r.n("complaintId"))!=null) {
+        if (r.is("status","待核实")) choices.add("受理");
+        else choices.addAll(List.of("继续履约","协商取消"));
+      }
     }
     return r;
   }

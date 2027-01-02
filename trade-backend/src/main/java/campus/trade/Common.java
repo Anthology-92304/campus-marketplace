@@ -22,6 +22,7 @@ interface Common {
 
   void audit(long item, int version);
 
+  // Enqueue locally only. The platform owns delivery, recipient de-duplication and retries.
   void notify(long uid, String event, long ref);
 }
 
