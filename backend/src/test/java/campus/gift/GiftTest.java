@@ -299,4 +299,51 @@ class GiftTest {
     assertTrue(directResult.path("appointmentEndReason").isNull());
   }
 
+
+  @Test
+  void reviewRetriesRespectPermissionsVersionAndOriginalDecision() throws Exception {
+    var data = form(1);
+    long id = send(1, "/gifts", data, 200).path("listingId").asLong();
+    String url = "/gift-reviews/" + id;
+    var decision = Map.of("contentVersion", 1, "decision", "通过");
+    var original = call(5, post("/api/v1" + url), decision, 200, "review");
+    assertEquals(original, send(5, url, decision, 200));
+    send(5, url, Map.of("contentVersion", 1, "decision", "通过", "reason", "补写理由"), 409);
+    send(5, url, Map.of("contentVersion", 1, "decision", "驳回", "reason", "改判"), 409);
+    assertEquals(1, db.count("select count(*) from gift_notice where listing_id=?", id));
+    db.sql.update("update gift_account set moderator=false where id=5");
+    try {
+      call(5, post("/api/v1" + url), decision, 403, "review");
+    } finally {
+      db.sql.update("update gift_account set moderator=true where id=5");
+    }
+    data.put("contentVersion", 1);
+    data.put("name", "修改后");
+    call(1, put("/api/v1/gifts/" + id), data, 200, "revise");
+    call(5, post("/api/v1" + url), decision, 409, "review");
+    var snapshot = db.one("select content_snapshot from gift_review_task t join gift_listing g " +
+      "on g.item_id=t.item_id where g.listing_id=? and t.content_version=1", id);
+    assertEquals("英文书", json.readTree(snapshot.get("contentSnapshot").toString()).get("name").asText());
+  }
+
+  @Test
+  void publishedReviewListAndRestrictionRetainAuditAndActiveHandover() throws Exception {
+    long id = publish();
+    apply(2, id);
+    long waiting = apply(3, id);
+    long h = allocate(id);
+    String url = "/gift-reviews/" + id;
+    call(2, get("/api/v1/gift-reviews?visibilityStatus=已公开"), null, 403, null);
+    var cards = call(5, get("/api/v1/gift-reviews?visibilityStatus=已公开&size=50"), null, 200, null);
+    assertTrue(cards.get("items").findValues("listingId").stream().anyMatch(n -> n.asLong() == id));
+    send(5, url, Map.of("contentVersion", 1, "decision", "停止展示", "reason", " "), 400);
+    send(5, url, Map.of("contentVersion", 1, "decision", "停止展示", "reason", "核实违规"), 200);
+    assertEquals("待交接", call(2, get("/api/v1/handovers/" + h), null, 200, null).get("status").asText());
+    assertEquals("待处理", db.one("select status from claim_application where application_id=?", waiting).get("status"));
+    assertEquals("核实违规", db.one("select r.reason from gift_restriction r join gift_listing g " +
+      "on g.item_id=r.item_id where g.listing_id=?", id).get("reason"));
+    assertEquals("已关闭", send(2, "/handovers/" + h + "/cancel", null, 200).get("giftStatus").asText());
+    assertEquals("未获选", db.one("select status from claim_application where application_id=?", waiting).get("status"));
+  }
+
 }

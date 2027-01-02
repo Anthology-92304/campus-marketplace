@@ -157,6 +157,11 @@ class GiftController {
           id
         );
       }
+      // Keep the exact submitted version even when a later edit replaces the item.
+      db.sql.update(
+        "insert into gift_review_task(item_id,content_version,content_snapshot) values(?,?,?)",
+        item, version, db.json.valueToTree(f).toString()
+      );
       return Map.of(
         "itemId",
         item,
@@ -190,9 +195,18 @@ class GiftController {
   }
 
   @GetMapping("/gift-reviews")
-  Object pending(@RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "12") int size) {
-    moderator(db.user());
-    return db.page(CARD + "where i.visibility_status='待审核' order by g.listing_id", page, size);
+  Object reviews(
+    @RequestParam(defaultValue = "待审核") String visibilityStatus,
+    @RequestParam(defaultValue = "1") int page,
+    @RequestParam(defaultValue = "12") int size
+  ) {
+    long actor = db.user();
+    moderator(actor);
+    require(Set.of("待审核", "已公开").contains(visibilityStatus), 400, "展示状态无效");
+    return db.page(
+      CARD + "where i.visibility_status=? and i.deleted_at is null and i.seller_id<>? order by g.listing_id desc",
+      page, size, visibilityStatus, actor
+    );
   }
 
   record Review(
@@ -201,26 +215,53 @@ class GiftController {
     @Size(max = 500) String reason
   ) {}
 
+  private Map<String, Object> reviewTarget(long id, long actor, int version) {
+    moderator(actor);
+    var gift = lock(db, id);
+    require(!gift.get("sellerId").equals(actor), 403, "不能审核自己的赠品");
+    require(gift.get("contentVersion").equals(version), 409, "送审版本已更新");
+    return gift;
+  }
+
   @PostMapping("/gift-reviews/{id}")
   Object review(@PathVariable long id, @Valid @RequestBody Review review) {
-    return db.write("review/" + id, review, actor -> {
-      moderator(actor);
-      var g = lock(db, id);
+    return db.write("review/" + id, review, actor -> reviewTarget(id, actor, review.contentVersion()), actor -> {
+      var g = reviewTarget(id, actor, review.contentVersion());
       long seller = (long) g.get("sellerId");
-      require(seller != actor, 403, "不能审核自己的赠品");
-      require(g.get("contentVersion").equals(review.contentVersion()), 409, "送审版本已更新");
       boolean restrict = review.decision().equals("停止展示"), pass = review.decision().equals("通过");
-      require(pass || (review.reason() != null && !review.reason().isBlank()), 400, "请说明原因");
-      require((restrict ? "已公开" : "待审核").equals(g.get("visibilityStatus")), 409, "审核状态已变更");
+      String reason = review.reason() == null ? null : review.reason().strip();
+      require(pass || (reason != null && !reason.isBlank()), 400, "请说明原因");
       String visibility = restrict ? "停止展示" : pass ? "已公开" : "已退回";
-      if (!restrict) db.sql.update(
-        "insert into gift_audit values(?,?,?,?,?)",
-        g.get("itemId"),
-        review.contentVersion(),
-        actor,
-        review.decision(),
-        review.reason()
-      );
+      if (restrict) {
+        require("已公开".equals(g.get("visibilityStatus")), 409, "展示状态已变化");
+        db.sql.update(
+          "insert into gift_restriction(item_id,content_version,operator_id,reason) values(?,?,?,?)",
+          g.get("itemId"), review.contentVersion(), actor, reason
+        );
+      } else {
+        var previous = db.rows(
+          "select reviewer,decision,reason from gift_audit where item_id=? and content_version=?",
+          g.get("itemId"), review.contentVersion()
+        );
+        if (!previous.isEmpty()) {
+          var original = previous.get(0);
+          require(
+            original.get("reviewer").equals(actor) && original.get("decision").equals(review.decision())
+              && Objects.equals(original.get("reason"), reason),
+            409, "该版本已有不同审核结果"
+          );
+          return Map.of("visibilityStatus", visibility);
+        }
+        require("待审核".equals(g.get("visibilityStatus")), 409, "审核状态已变化");
+        db.sql.update(
+          "insert into gift_audit(item_id,content_version,reviewer,decision,reason) values(?,?,?,?,?)",
+          g.get("itemId"), review.contentVersion(), actor, review.decision(), reason
+        );
+        db.sql.update(
+          "update gift_review_task set reviewed_at=current_timestamp(3) where item_id=? and content_version=?",
+          g.get("itemId"), review.contentVersion()
+        );
+      }
       db.sql.update(
         "update item set visibility_status=?,publish_time=case when ?='已公开' then current_timestamp(3) else publish_time end where item_id=?",
         visibility,

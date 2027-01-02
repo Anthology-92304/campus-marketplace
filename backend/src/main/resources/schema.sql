@@ -67,3 +67,14 @@ CREATE TABLE IF NOT EXISTS gift_complaint (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   FOREIGN KEY(handover_id) REFERENCES gift_handover(handover_id)
 );
+
+CREATE TABLE IF NOT EXISTS gift_review_task (
+  item_id BIGINT NOT NULL, content_version INT NOT NULL, content_snapshot TEXT NOT NULL,
+  submitted_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), reviewed_at DATETIME(3),
+  PRIMARY KEY(item_id,content_version), FOREIGN KEY(item_id) REFERENCES item(item_id)
+);
+CREATE TABLE IF NOT EXISTS gift_restriction (
+  item_id BIGINT NOT NULL, content_version INT NOT NULL, operator_id BIGINT NOT NULL,
+  reason VARCHAR(500) NOT NULL, restricted_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY(item_id,content_version), FOREIGN KEY(item_id) REFERENCES item(item_id)
+);

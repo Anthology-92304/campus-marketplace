@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
+import java.util.function.LongConsumer;
 import java.util.function.LongFunction;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -144,6 +145,10 @@ class GiftDb {
 
   // Serialize retries on the actor row. Persist the result in the same transaction as the mutation.
   Object write(String op, Object command, LongFunction<Object> change) {
+    return write(op, command, actor -> {}, change);
+  }
+
+  Object write(String op, Object command, LongConsumer checkReplay, LongFunction<Object> change) {
     long actor = user();
     if (campus!=null && request.getAttribute("campus.member") instanceof CampusIdentity.Member member
         && !member.eligible() && !(member.moderator() && op.startsWith("review/")))
@@ -167,6 +172,7 @@ class GiftDb {
       try {
         String digest = hash(json.writeValueAsString(command));
         if (!prior.isEmpty()) {
+          checkReplay.accept(actor);
           require(digest.equals(prior.get(0).get("fingerprint")), 409, "请求键已用于其他内容");
           return ok(json.readTree(prior.get(0).get("result").toString()));
         }
