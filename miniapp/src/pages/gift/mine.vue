@@ -36,11 +36,11 @@ function edit(g: Gift) {
           g.visibilityStatus === '已公开' ? g.giftStatus : g.visibilityStatus
         }}</text>
       </view>
-      <view v-if="g.reviewReason" class="warn hint">退回原因 · {{ g.reviewReason }}</view>
+      <view v-if="g.visibilityStatus === '已退回' && g.reviewReason" class="warn hint">退回原因 · {{ g.reviewReason }}</view>
       <view class="controls row">
         <button v-if="g.claimCount" class="mini" @tap="queue(g)">管理申请（{{ g.claimCount }}）</button>
         <button
-          v-if="canEditGift(g)"
+          v-if="session.me?.eligible && canEditGift(g)"
           class="secondary"
           @tap="edit(g)"
         >
@@ -57,6 +57,6 @@ function edit(g: Gift) {
       @reload="load()"
       @next="load(true)"
     />
-    <button v-if="session.me" class="primary" @tap="go('edit')">发布赠品</button>
+    <button v-if="session.me?.eligible" class="primary" @tap="go('edit')">发布赠品</button>
   </view>
 </template>

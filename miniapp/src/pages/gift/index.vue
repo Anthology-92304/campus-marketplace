@@ -90,7 +90,7 @@ onReachBottom(() => load(true))
         清除筛选
       </button>
     </view>
-    <button class="fab row" @tap="session.me ? go('edit') : session.choose()">
+    <button v-if="!session.me || session.me.eligible" class="fab row" @tap="session.me ? go('edit') : session.choose()">
       <image src="/static/add1.png" />发布赠品
     </button>
   </view>

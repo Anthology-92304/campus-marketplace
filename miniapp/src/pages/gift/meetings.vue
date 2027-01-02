@@ -4,7 +4,7 @@ import Account from '../../components/Account.vue'
 import ListEnd from '../../components/ListEnd.vue'
 import Photo from '../../components/Photo.vue'
 import { useList, useSession, go } from '../../api'
-import { peer, type Handover } from '../../meeting'
+import { peer, appointmentSummary, type Handover } from '../../meeting'
 import { stamp } from '../../records'
 const session = useSession()
 const { rows, loading, error, more, load } = useList<Handover>('/handovers')
@@ -26,7 +26,7 @@ onShow(() => {
       <view class="row between meetingline"
         ><text
           >{{ h.status === '已完成' ? stamp(h.finishTime) : stamp(h.meetingTime) }} ·
-          {{ h.appointmentStatus }}</text
+          {{ appointmentSummary(h) }}</text
         ><text>›</text></view
       >
     </view>

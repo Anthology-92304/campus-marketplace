@@ -33,6 +33,7 @@ onShow(() =>
         <view class="desc">{{ gift.description }}</view>
         <view class="rule">免费领取，按有效申请先后分配。获选后可与赠送者约定线下交接。</view>
         <button v-if="!session.me" class="primary" @tap="session.choose()">登录后申请</button>
+        <button v-else-if="!session.me.eligible" class="primary" disabled>暂无领取权限</button>
         <button v-else class="primary" :disabled="!gift.canApply" @tap="go('apply', gift.listingId)">
           {{
             gift.canApply ? '申请领取' : gift.sellerId === session.me.id ? '本人发布' : '已申请或停止受理'
