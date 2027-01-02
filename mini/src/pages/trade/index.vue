@@ -609,14 +609,29 @@ function submitOrder() {
         });
       else if (op === "确认收回")
         await post(path + "/return-confirmation", { requestId });
-      else
-        await post(path + "/disputes", {
+      else {
+        const registered = await post(path + "/disputes", {
           operation: op === "提出异议" ? "提交异议" : op,
           note: b.note,
           images: b.images,
           complaintId: r.complaintId,
           requestId,
         });
+        if (registered?.disputeRequestId) {
+          // Keep the acknowledged pause even when the following detail GET fails.
+          orderData.value = {
+            ...r,
+            status: "异议处理中",
+            disputeRequestId: registered.disputeRequestId,
+            inspectionPausedAt: registered.inspectionPausedAt,
+            complaintId: null,
+            actions: [],
+          };
+          orderActions.value = [];
+          historyRows.value = [];
+          mode.value = "订单详情";
+        }
+      }
     }
     await page("订单详情", r);
   });
@@ -791,7 +806,10 @@ const guidance = computed(() => {
   if (r.releaseResult && r.status !== "已完成")
     return "正在核实担保放款，请刷新查看结果";
   if (countdown.value) {
-    if (r.inspectionPausedAt) return "自动确收及放款已暂停";
+    if (r.inspectionPausedAt) {
+      if (r.disputeRequestId && !r.complaintId) return "异议已登记，等待平台处理";
+      return "自动确收及放款已暂停";
+    }
     return r.status === "待付款"
       ? "到期核实未付款后，系统将关闭订单并解除本笔锁定"
       : "到期满足条件时自动确收，放款成功后完成交易";
@@ -1699,11 +1717,14 @@ function linkLabel(r: Data) {
               >
             </view>
             <view
-              v-if="orderData.requestId || historyRows.length"
+              v-if="orderData.disputeRequestId || orderData.requestId || historyRows.length"
               class="sheet"
               id="progress"
             >
               <view class="nick">处理进度</view>
+              <view v-if="orderData.disputeRequestId && !orderData.complaintId" class="hint">
+                异议已登记，等待平台处理。验货、自动确收及放款已暂停，无需重复提交。
+              </view>
               <view v-if="orderData.returnImages?.length" class="subject"
                 >退货凭证</view
               >
@@ -1838,14 +1859,14 @@ function linkLabel(r: Data) {
       :class="{
         compactBar:
           bottomActions.length >= 2 &&
-          (orderData.requestId || historyRows.length),
+          (orderData.disputeRequestId || orderData.requestId || historyRows.length),
       }"
     >
       <button class="pill" @click="contact">
         联系{{ buying ? "卖家" : "买家" }}
       </button>
       <button
-        v-if="orderData.requestId || historyRows.length"
+        v-if="orderData.disputeRequestId || orderData.requestId || historyRows.length"
         class="pill"
         @click="jump('progress')"
       >
