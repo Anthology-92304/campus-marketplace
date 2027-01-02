@@ -2,13 +2,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const base = process.env.DEMO_API || "http://127.0.0.1:8080/api/v1";
-async function api(token, path, b) {
+async function api(token, path, b, key = crypto.randomUUID()) {
   const form = b instanceof FormData;
   const r = await fetch(base + path, {
     method: b ? "POST" : "GET",
     headers: {
       Authorization: token,
-      "Idempotency-Key": crypto.randomUUID(),
+      "Idempotency-Key": key,
       ...(form ? {} : { "Content-Type": "application/json" }),
     },
     body: form ? b : JSON.stringify(b),
@@ -90,14 +90,17 @@ for (const scenario of ["线上", "线下", "未付取消", "未交付退款", "
     assert.equal(resolved.mock, true);
   }
   async function cancel(handoverStatus) {
-    const { requestId } = await api(buyer, path + "/cancellations", {
-      reason: "行程冲突",
-      handoverStatus,
-    });
-    await api(seller, "/cancellations/" + requestId + "/reply", {
-      decision: "同意",
-      handoverStatus,
-    });
+    const key=crypto.randomUUID(), input={reason:"行程冲突",handoverStatus};
+    const apply=()=>api(buyer,path+"/cancellations",input,key);
+    const initial=await apply(), {requestId}=initial;
+    const replyKey=crypto.randomUUID();
+    const answer=()=>api(seller,"/cancellations/"+requestId+"/reply",{decision:"同意",handoverStatus},replyKey);
+    const reply=await answer();
+    assert.deepEqual(await apply(),initial);
+    assert.deepEqual(await answer(),reply);
+    const saved=await api(buyer,"/request-result",undefined,key);
+    assert.equal(saved.committed,true);
+    assert.deepEqual(saved.result,initial);
     return requestId;
   }
   if (online && scenario !== "未付取消")
@@ -125,11 +128,20 @@ for (const scenario of ["线上", "线下", "未付取消", "未交付退款", "
   const again = await api(seller,path+"/handover",proofBody);
   assert.equal(first.inspectionDeadline,again.inspectionDeadline);
   if (scenario === "退货退款") {
-    const { complaintId } = await api(buyer, path + "/disputes", {
+    const registration = await api(buyer, path + "/disputes", {
       operation: "提交异议",
       note: "与描述不符",
       images: [(await api(buyer, "/demo/files", f)).ref],
     });
+    let complaintId;
+    assert.ok(registration.disputeRequestId);
+    for(let attempt=0;attempt<100;attempt++){
+      const state=await api(buyer,path);
+      assert.equal(state.status,"异议处理中");
+      if(state.complaintId){complaintId=state.complaintId;break;}
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    assert.ok(complaintId);
     for (const operation of ["受理", "协商取消"])
       await api(admin, "/admin" + path + "/decision", {
         operation,
@@ -157,7 +169,15 @@ for (const scenario of ["线上", "线下", "未付取消", "未交付退款", "
       assert.equal(current.applicant,"已交付");
       assert.equal(current.responder,"已交付");
       await decide(admin,"暂未证实");
-      await request("申请复核");
+      const reviewKey = crypto.randomUUID();
+      const review = { ...context, operation:"申请复核" };
+      const apply = () => api(buyer,path+"/disputes",review,reviewKey);
+      const firstReview = await apply();
+      const snapshot = await inspect(admin);
+      assert.deepEqual(await apply(),firstReview);
+      await assert.rejects(request("申请复核"),/409/);
+      assert.deepEqual(await inspect(admin),snapshot);
+      assert.equal((await api(buyer,path)).inspectionPausedAt,registration.inspectionPausedAt);
       assert.deepEqual((await inspect(admin)).choices,[]);
       await assert.rejects(decide(admin,"确认退回"),/403/);
       await assert.rejects(decide(buyer,"确认退回"),/403/);

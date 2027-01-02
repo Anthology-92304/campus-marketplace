@@ -211,7 +211,7 @@ class TradeTest {
   }
 
   Row dispute(long id, String op, long cid, long req, boolean admin) {
-    return db.tx.execute(
+    Row result=db.tx.execute(
         s ->
             disputes.process(
                 admin ? 105 : 102,
@@ -228,6 +228,11 @@ class TradeTest {
                     "operation",
                     op),
                 admin));
+    if(result.containsKey("disputeRequestId")){
+      disputes.requests.dispatch(result.need("disputeRequestId"));
+      result.put("complaintId",db.one("select complaintId from trade_dispute_request where disputeRequestId=?",result.need("disputeRequestId")).get("complaintId"));
+    }
+    return result;
   }
 
   @Test
@@ -1009,9 +1014,12 @@ class TradeTest {
                         false)));
     long cid = dispute(id, "提交异议", 0, 0, false).n("complaintId");
     assertThrows(Fault.class, () -> dispute(id, "受理", cid + 1, 0, true));
+    assertNotNull(db.order(id).get("inspectionPausedAt"));
+    assertThrows(Fault.class, () -> h.receipt(102L,id));
+    dispute(id,"受理",cid,0,true);
+    dispute(id,"继续履约",cid,0,true);
     assertNull(db.order(id).get("inspectionPausedAt"));
     db.update("update trade set inspectionDeadline=? where tradeId=?", db.now(), id);
-    assertThrows(Fault.class, () -> dispute(id, "受理", cid, 0, true));
     h.receipt(null, id);
     assertThrows(Fault.class, () -> dispute(id, "提交异议", 0, 0, false));
   }
@@ -1136,17 +1144,62 @@ class TradeTest {
   @Test
   void receiptOrAcceptanceFirst() {
     for (boolean first : new boolean[] {true, false}) {
-      long id = deliver(true), cid = dispute(id, "提交异议", 0, 0, false).n("complaintId");
+      long id = deliver(true);
       if (first) {
-        dispute(id, "受理", cid, 0, true);
+        long cid=dispute(id,"提交异议",0,0,false).n("complaintId");
         assertThrows(Fault.class, () -> h.receipt(102L, id));
+        dispute(id,"受理",cid,0,true);
         assertNull(funds.op(id, "release"));
       } else {
         channel.next.put("release", "UNKNOWN");
         h.receipt(102L, id);
-        assertThrows(Fault.class, () -> dispute(id, "受理", cid, 0, true));
+        assertThrows(Fault.class, () -> dispute(id, "提交异议", 0, 0, false));
       }
     }
+  }
+
+  @Test
+  void finalNotReturned() {
+    long id = deliver(true), cid = dispute(id, "提交异议", 0, 0, false).n("complaintId");
+    dispute(id, "受理", cid, 0, true);
+    dispute(id, "协商取消", cid, 0, true);
+    long req = request(id, "已交付");
+    reply(id, req, "已交付", "同意");
+    assertNull(funds.op(id, "refund"));
+    assertThrows(
+        Fault.class,
+        () -> db.tx.execute(s -> x.proof(101, id, "return-confirmation", row("requestId", req))));
+    db.tx.execute(
+        s ->
+            x.proof(
+                102,
+                id,
+                "return-proof",
+                row(
+                    "requestId",
+                    req,
+                    "returnTime",
+                    "2026-12-26T12:00:00+08:00",
+                    "returnImages",
+                    java.util.List.of(proofRef(102)))));
+    dispute(id, "退货核实", cid, req, false);
+    dispute(id, "暂未证实", cid, req, true);
+    x.advance(id);
+    assertNull(funds.op(id, "refund"));
+    dispute(id,"申请复核",cid,req,false);
+    assertThrows(Fault.class,()->dispute(id,"最终未退回",cid,req,true));
+    Row before=db.order(id);
+    db.tx.execute(st->disputes.process(106,id,row("operation","最终未退回","note","复核","complaintId",cid,"requestId",req),true));
+    Row result=db.one("select * from trade_cancellation where requestId=?",req);
+    assertEquals("已同意",result.s("confirmationStatus"));
+    assertEquals("已终止",result.s("executionStatus"));
+    assertNull(funds.op(id,"refund"));
+    assertEquals("异议处理中",db.order(id).s("status"));
+    assertEquals(before.time("inspectionPausedAt"),db.order(id).time("inspectionPausedAt"));
+    assertEquals(id,db.lock(before.sub("itemSnapshot").n("itemId")).n("activeTradeId"));
+    assertTrue(DisputeRequests.pending(db,id));
+    dispute(id,"继续履约",cid,0,true);
+    assertEquals("待确认收货",db.order(id).s("status"));
   }
 
   @Test
@@ -1360,7 +1413,8 @@ class TradeTest {
                     "note",
                     "卖家凭据"),
                 false));
-    assertEquals("待确认收货", db.order(id).s("status"));
+    assertEquals("异议处理中",db.order(id).s("status"));
+    assertNotNull(db.order(id).get("inspectionPausedAt"));
   }
 
   @Test
@@ -1678,5 +1732,343 @@ class TradeTest {
       assertEquals(403,mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
           .get("/api/v1"+path).header("Authorization",token)).andReturn().getResponse().getStatus());
     }
+  }
+
+  Row submitV3(long trade, String file) {
+    return db.tx.execute(s->disputes.process(102,trade,
+        row("operation","提交异议","note","破损","images",java.util.List.of(file)),false));
+  }
+
+  @Test
+  void pauseBeforeAcceptance() {
+    long tid=deliver(true);
+    Row first= db.order(tid);
+    long cid=dispute(tid,"提交异议",0,0,false).n("complaintId");
+    Row paused=db.order(tid);
+    assertEquals("异议处理中",paused.s("status"));
+    assertNotNull(paused.get("inspectionPausedAt"));
+    assertEquals(first.time("inspectionDeadline"),paused.time("inspectionDeadline"));
+    assertThrows(Fault.class,()->h.receipt(102L,tid));
+    assertThrows(Fault.class,()->h.receipt(null,tid));
+    assertThrows(Fault.class,()->dispute(tid,"提交异议",0,0,false));
+    for(int i=0;i<2;i++)dispute(tid,"受理",cid,0,true);
+    assertEquals(paused.time("inspectionPausedAt"),db.order(tid).time("inspectionPausedAt"));
+    assertNull(funds.op(tid,"release"));
+    assertTrue(DisputeRequests.pending(db,tid));
+    var start=db.now();
+    dispute(tid,"继续履约",cid,0,true);
+    Row end=db.order(tid);
+    var delta=java.time.Duration.between(first.time("inspectionDeadline"),end.time("inspectionDeadline"));
+    assertFalse(delta.isNegative());
+    assertFalse(paused.time("inspectionPausedAt").plus(delta).isBefore(start.minusSeconds(1)));
+    assertFalse(paused.time("inspectionPausedAt").plus(delta).isAfter(db.now().plusSeconds(1)));
+    dispute(tid,"继续履约",cid,0,true);
+    assertEquals(end.time("inspectionDeadline"),db.order(tid).time("inspectionDeadline"));
+    assertNull(end.get("inspectionPausedAt"));
+    assertFalse(DisputeRequests.pending(db,tid));
+  }
+
+  @Test
+  void registrationRollback() {
+    long tid=deliver(true);
+    String file=proofRef(102);
+    db.tx.executeWithoutResult(st->{
+      submitV3(tid,file);
+      assertTrue(DisputeRequests.pending(db,tid));
+      st.setRollbackOnly();
+    });
+    assertEquals("待确认收货",db.order(tid).s("status"));
+    assertNull(db.order(tid).get("inspectionPausedAt"));
+    assertFalse(DisputeRequests.pending(db,tid));
+    assertNull(disputes.cases.current(tid,"履约异议"));
+  }
+
+  @Test
+  void pendingWithoutCase() {
+    long tid=deliver(true);
+    DisputeRequests silent=new DisputeRequests(db,disputes.cases,event->{});
+    Disputes business=new Disputes(db,disputes.cases,x,funds,demo);
+    business.requests=silent;
+    Row saved=db.tx.execute(st->business.process(102,tid,row("operation","提交异议","note","问题","images",java.util.List.of(proofRef(102))),false));
+    Row detail=h.detail(102,tid);
+    assertEquals(saved.s("disputeRequestId"),detail.s("disputeRequestId"));
+    assertNull(detail.get("complaintId"));
+    assertNotNull(detail.get("inspectionPausedAt"));
+    assertEquals("异议处理中",detail.s("status"));
+    assertFalse(detail.get("actions").toString().contains("确认收货"));
+    assertThrows(Fault.class,()->h.receipt(102L,tid));
+    assertThrows(Fault.class,()->h.receipt(null,tid));
+    assertNull(funds.op(tid,"release"));
+    silent.recover();
+    assertNotNull(h.detail(102,tid).get("complaintId"));
+  }
+
+  @Test
+  void registrationAndExpiredTaskContend() throws Exception {
+    long tid=deliver(true);
+    // Simulate a stale scheduled scan. Deadline must be read again after locking.
+    String ref=proofRef(102);
+    assertEquals(1,race(()->submitV3(tid,ref),()->h.receipt(null,tid)));
+    assertTrue(DisputeRequests.pending(db,tid));
+    assertNull(funds.op(tid,"release"));
+    long expired=deliver(true);
+    db.update("update trade set inspectionDeadline=? where tradeId=?",db.now().minusSeconds(1),expired);
+    String late=proofRef(102);
+    assertEquals(1,race(()->submitV3(expired,late),()->h.receipt(null,expired)));
+    assertFalse(DisputeRequests.pending(db,expired));
+    assertEquals("已完成",db.order(expired).s("status"));
+  }
+
+  @Test
+  void deliveryCheckIsIndependent() {
+    Row order=order(true);
+    pay(order);
+    long tid=order.n("tradeId"),rid=request(tid,"未交付");
+    reply(tid,rid,"已交付","同意");
+    assertNotNull(disputes.cases.current(tid,"交付核查"));
+    assertNull(db.order(tid).get("inspectionPausedAt"));
+    assertFalse(DisputeRequests.pending(db,tid));
+    assertNull(funds.op(tid,"refund"));
+  }
+
+  @Test
+  void pausedAcrossReviewAndConfirmation() {
+    long tid=deliver(true);
+    long cid=dispute(tid,"提交异议",0,0,false).n("complaintId");
+    Row original=db.order(tid);
+    db.update("update trade set inspectionDeadline=? where tradeId=?",db.now().minusSeconds(1),tid);
+    dispute(tid,"受理",cid,0,true);
+    dispute(tid,"受理",cid,0,true);
+    assertEquals(original.time("inspectionPausedAt"),db.order(tid).time("inspectionPausedAt"));
+    assertThrows(Fault.class,()->h.receipt(null,tid));
+    assertNull(funds.op(tid,"release"));
+  }
+
+  @Test
+  void registerAgainstReceipt() throws Exception {
+    long tid=deliver(true);
+    String file=proofRef(102);
+    assertEquals(1,race(()->submitV3(tid,file),()->h.receipt(102L,tid)));
+    assertNotEquals(DisputeRequests.pending(db,tid),funds.op(tid,"release")!=null);
+    assertTrue(db.order(tid).is("status","已完成","异议处理中"));
+  }
+
+  @Test
+  void invalidDeadlineAndOffline() {
+    long tid=deliver(true);
+    db.update("update trade set inspectionDeadline=? where tradeId=?",db.now(),tid);
+    assertThrows(Fault.class,()->submitV3(tid,proofRef(102)));
+    assertFalse(DisputeRequests.pending(db,tid));
+    h.receipt(null,tid);
+    assertThrows(Fault.class,()->submitV3(tid,proofRef(102)));
+    assertEquals("已完成",db.order(tid).s("status"));
+    long offline=deliver(false);
+    assertThrows(Fault.class,()->submitV3(offline,proofRef(102)));
+    assertFalse(DisputeRequests.pending(db,offline));
+  }
+
+  @Test
+  void anotherUnresolvedRequestBlocksResume() {
+    long tid=deliver(true);
+    long cid=dispute(tid,"提交异议",0,0,false).n("complaintId");
+    dispute(tid,"受理",cid,0,true);
+    Row old=db.order(tid);
+    // A second historical request supplied by the integration boundary.
+    db.update("insert into trade_dispute_request(disputeRequestId,tradeId,inspectionPausedAt,progress,application) values(?,?,?,'待建案',json_object())",
+       "historical-"+tid,tid,old.time("inspectionPausedAt"));
+    assertThrows(Fault.class,()->dispute(tid,"继续履约",cid,0,true));
+    assertEquals(old.time("inspectionPausedAt"),db.order(tid).time("inspectionPausedAt"));
+    assertEquals(old.time("inspectionDeadline"),db.order(tid).time("inspectionDeadline"));
+    assertThrows(Fault.class,()->h.receipt(null,tid));
+  }
+
+  @Test
+  void originalRequestReplay() throws Exception {
+    long tid=deliver(true);
+    Row body=row("operation","提交异议","note","破损","images",java.util.List.of(proofRef(102)));
+    String token="request-"+tid;
+    java.util.function.Supplier<Row> call=()->db.write(102,token,"disputes"+tid,body,()->disputes.process(102,tid,body,false));
+    assertEquals(2,race(call::get,call::get));
+    Row saved=call.get();
+    String key=saved.need("disputeRequestId");
+    assertEquals(json(db.order(tid).get("inspectionPausedAt")),json(saved.get("inspectionPausedAt")));
+    var sample=java.time.LocalDateTime.parse("2027-01-02T18:16:39.081090");
+    assertNotEquals(json(sample),json(sample.toString()));
+    assertEquals(key,call.get().s("disputeRequestId"));
+    assertEquals(1,db.list("select * from trade_dispute_request where tradeId=?",tid).size());
+    assertEquals(2,race(()->disputes.requests.dispatch(key),()->disputes.requests.dispatch(key)));
+    assertEquals(1,db.list("select * from demo_complaint where tradeId=?",tid).size());
+    assertEquals(db.order(tid).time("inspectionPausedAt"),db.one("select * from trade_dispute_request where tradeId=?",tid).time("inspectionPausedAt"));
+  }
+
+  @Test
+  void automaticFirstAndRegistrationFirst() {
+    long a=deliver(true);
+    dispute(a,"提交异议",0,0,false);
+    db.update("update trade set inspectionDeadline=? where tradeId=?",db.now().minusSeconds(1),a);
+    assertThrows(Fault.class,()->h.receipt(null,a));
+    assertNull(funds.op(a,"release"));
+    long b=deliver(true);
+    db.update("update trade set inspectionDeadline=? where tradeId=?",db.now().minusSeconds(1),b);
+    channel.next.put("release","UNKNOWN");
+    h.receipt(null,b);
+    String op=funds.op(b,"release").need("operationId");
+    assertThrows(Fault.class,()->submitV3(b,proofRef(102)));
+    assertFalse(DisputeRequests.pending(db,b));
+    assertEquals(op,funds.op(b,"release").need("operationId"));
+  }
+
+  @Autowired TradeReplay replay;
+
+  private int send(String token,String path,String key,Row body) throws Exception {
+    return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1"+path)
+        .header("Authorization",token).header("Idempotency-Key",key)
+        .contentType("application/json").content(json(body))).andReturn().getResponse().getStatus();
+  }
+
+  @Test
+  void scopedRetryAndRevocation() throws Exception {
+    String key="spec-"+id(), admin=demo.login(105).s("token");
+    long item=product().n("itemId");
+    String path="/items/"+item+"/review";
+    Row input=row("approve",true,"contentVersion",2);
+    db.tx.execute(st->items.write(101,item,"edit",row("contentVersion",1,"description","修订")));
+    int events=db.list("select * from demo_event where ref=?",item).size();
+    assertEquals(200,send(admin,path,key,input));
+    assertEquals(200,send(admin,path,key,row("contentVersion",2,"approve",true)));
+    assertEquals(409,send(admin,path,key,row("approve",false,"contentVersion",2)));
+    assertEquals(200,send(admin,path,key+"-new",input));
+    assertEquals(409,send(demo.login(106).s("token"),path,key+"-other",input));
+    assertEquals(409,send(admin,path,key+"-stale",row("contentVersion",1,"approve",true)));
+    assertEquals(409,send(admin,path,key+"-conflict",row("contentVersion",2,"approve",false)));
+    assertEquals(events+1,db.list("select * from demo_event where ref=?",item).size());
+    assertEquals(item,replay.lookup(105,key).sub("result").n("itemId"));
+    db.tx.executeWithoutResult(st->{
+      db.update("update demo_user set admin=0 where id=105");
+      assertEquals(403,assertThrows(Fault.class,()->replay.lookup(105,key)).status);
+      assertEquals(403,assertThrows(Fault.class,()->replay.run(105,key,"review",item,input,()->fail())).status);
+      st.setRollbackOnly();
+    });
+    assertEquals(403,send(demo.login(102).s("token"),path,key,input));
+    assertFalse(replay.lookup(102,key).is("committed","true"));
+  }
+
+  @Test
+  void independentScopes() {
+    long a=product().n("itemId"), b=product().n("itemId");
+    String key="scope-"+id();
+    for(long item:new long[]{a,b}) {
+      Row payload=row("itemId",item);
+      for(long user:new long[]{102,103}) {
+        Row first=replay.run(user,key,"conversations",item,payload,()->intents.open(user,payload));
+        assertEquals(first.n("conversationId"),replay.run(user,key,"conversations",item,payload,()->fail()).n("conversationId"));
+      }
+      replay.run(102,key,"intents",item,payload,()->intents.submit(102,payload));
+      assertEquals(1,db.list("select * from purchase_intent join sale_listing using(listingId) where itemId=?",item).size());
+      assertEquals(2,db.list("select * from conversation where itemId=?",item).size());
+    }
+    assertEquals(409,assertThrows(Fault.class,()->replay.lookup(102,key)).status);
+  }
+
+  private void restrictListing(long item) {
+    // Only simulate the platform's visibility update in the isolated database.
+    db.update("update item set visibilityStatus='已限制展示' where itemId=?",item);
+  }
+
+  @Test
+  void hiddenListingAndConfirmedChat() {
+    long item=product().n("itemId");
+    Row plan=plan(item,102,"线上");
+    restrictListing(item);
+    assertThrows(Fault.class,()->items.detail(item));
+    assertTrue(items.search(102,"public",row("keyword","教材")).s("items").indexOf(""+item)<0);
+    assertThrows(Fault.class,()->db.tx.execute(st->intents.submit(103,row("itemId",item))));
+    assertThrows(Fault.class,()->db.tx.execute(st->cs.send(101,plan.n("conversationId"),row("type","plan"))));
+    assertThrows(Fault.class,()->trades.create(101,plan,true));
+    assertThrows(Fault.class,()->db.tx.execute(st->items.write(101,item,"publish",row("contentVersion",1))));
+    assertThrows(Fault.class,()->db.tx.execute(st->items.write(101,item,"withdraw",row("contentVersion",1))));
+    assertEquals("公开",items.detail(product().n("itemId")).s("visibilityStatus"));
+    assertTrue(db.list("select * from trade where confirmedMessageId=?",plan.n("confirmedMessageId")).isEmpty());
+  }
+
+  @Test
+  void restrictedAfterPayment() {
+    Row plan=plan(product().n("itemId"),102,"线上");
+    long item=plan.n("itemId");
+    Row t=trades.create(101,plan,true);
+    long id=t.n("tradeId");
+    pay(t);
+    restrictListing(item);
+    assertEquals("待交接",db.order(id).s("status"));
+    assertEquals("已支付",db.payment(id).s("paymentStatus"));
+    assertEquals(id,db.lock(item).n("activeTradeId"));
+    long rid=request(id,"未交付");
+    reply(id,rid,"未交付","同意");
+    assertEquals("已取消",db.order(id).s("status"));
+    assertEquals("在售",db.lock(item).s("saleStatus"));
+    assertEquals("已限制展示",db.one("select * from item where itemId=?",item).s("visibilityStatus"));
+    assertThrows(Fault.class,()->items.detail(item));
+    assertNotNull(funds.op(id,"refund"));
+  }
+
+  @Test
+  void originalCollectResponse() throws Exception {
+    Row t=order(true);
+    String path="/trades/"+t.n("tradeId")+"/payments", key="funds-"+id(), token=demo.login(102).s("token");
+    Row body=row("ref",t.s("paymentLink").split("=")[1]);
+    assertEquals(200,send(token,path,key,body));
+    assertEquals(200,send(token,path,key,body));
+    assertEquals(409,send(token,path,key,row("ref","invalid")));
+    assertEquals(1,db.list("select * from payment_operation where tradeId=? and action='collect'",t.n("tradeId")).size());
+    assertEquals(403,send(demo.login(103).s("token"),path,key,body));
+    assertEquals(403,send(demo.login(101).s("token"),path,key,body));
+    assertEquals(409,send(token,path,key+"-other",body));
+  }
+
+  @Test
+  void postAndRecoveryRequireCurrentRole() throws Exception {
+    String token=demo.login(105).s("token"), key="access-"+id();
+    long item=product().n("itemId");
+    db.tx.execute(st->items.write(101,item,"edit",row("contentVersion",1,"description","新版")));
+    String path="/items/"+item+"/review";
+    Row body=row("contentVersion",2,"approve",true);
+    assertEquals(200,send(token,path,key,body));
+    var get=org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/request-result")
+        .header("Authorization",token).header("Idempotency-Key",key);
+    assertEquals(200,mvc.perform(get).andReturn().getResponse().getStatus());
+    try {
+      db.update("update demo_user set admin=0 where id=105");
+      assertEquals(403,send(token,path,key,body));
+      assertEquals(403,mvc.perform(get).andReturn().getResponse().getStatus());
+    } finally {
+      db.update("update demo_user set admin=1 where id=105");
+    }
+  }
+
+  @Test
+  void legacyReplayAndConflict() {
+    long id=product().n("itemId");
+    String key="frozen-"+id;
+    Row body=row("contentVersion",1);
+    db.update("insert into request_replay(actor,token,fingerprint,response) values(?,?,?,?)",
+        101,key,hash("withdraw"+id+json(body)),json(row("itemId",id)));
+    assertEquals(id,replay.run(101,key,"withdraw",id,body,()->fail()).n("itemId"));
+    assertEquals(409,assertThrows(Fault.class,()->replay.run(101,key,"withdraw",id,row("contentVersion",2),()->fail())).status);
+    assertEquals(409,assertThrows(Fault.class,()->replay.lookup(101,key)).status);
+  }
+
+  @Test
+  void restrictedDuringQueueAndRenegotiation() {
+    long item=product().n("itemId");
+    Row chat=db.tx.execute(st->intents.open(102,row("itemId",item)));
+    long cid=chat.n("conversationId");
+    long plan=db.tx.execute(st->cs.send(101,cid,row("type","plan","price","35",
+        "time","明天","location","校门","paymentMethod","线上"))).n("messageId");
+    long intent=db.tx.execute(st->intents.submit(102,row("itemId",item))).n("intentId");
+    restrictListing(item);
+    assertThrows(Fault.class,()->db.tx.execute(st->cs.send(102,cid,row("type","confirm","messageId",plan))));
+    assertThrows(Fault.class,()->db.tx.execute(st->intents.handle(101,intent,"accept",new Row())));
+    assertEquals("待处理",db.one("select status from purchase_intent where intentId=?",intent).s("status"));
+    assertEquals(1,db.list("select * from conversation_message where conversationId=?",cid).size());
   }
 }

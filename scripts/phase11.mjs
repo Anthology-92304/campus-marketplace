@@ -93,8 +93,16 @@ for(const finish of ["release","refund","return"]){
  const handoverStatus=finish==="return"?"已交付":"未交付";
  if(finish==="return"){
  const images=[(await api(buyer,"/demo/files",f)).ref];
- complaintId=(await api(buyer,path+"/disputes",{operation:"提交异议",note:"与描述不符",images})).complaintId;
- for(const operation of ["受理","协商取消"])await api(admin,"/admin"+path+"/decision",{operation,note:"核实证据",complaintId});
+ const registration=await api(buyer,path+"/disputes",{operation:"提交异议",note:"与描述不符",images});
+ assert.ok(registration.disputeRequestId);
+    for(let attempt=0;attempt<100;attempt++){
+      const state=await api(buyer,path);
+      assert.equal(state.status,"异议处理中");
+      if(state.complaintId){complaintId=state.complaintId;break;}
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    assert.ok(complaintId);
+    for(const operation of ["受理","协商取消"])await api(admin,"/admin"+path+"/decision",{operation,note:"核实证据",complaintId});
  await picture(images[0],admin);await picture(images[0],other,403);
  }
  const {requestId}=await twice(buyer,path+"/cancellations",{reason:"行程冲突",handoverStatus});
