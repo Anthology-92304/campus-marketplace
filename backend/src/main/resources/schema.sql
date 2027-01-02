@@ -78,3 +78,8 @@ CREATE TABLE IF NOT EXISTS gift_restriction (
   reason VARCHAR(500) NOT NULL, restricted_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY(item_id,content_version), FOREIGN KEY(item_id) REFERENCES item(item_id)
 );
+CREATE TABLE IF NOT EXISTS gift_evidence (
+  ref VARCHAR(64) PRIMARY KEY, handover_id BIGINT NOT NULL,
+  FOREIGN KEY(ref) REFERENCES gift_file(ref),
+  FOREIGN KEY(handover_id) REFERENCES gift_handover(handover_id)
+);

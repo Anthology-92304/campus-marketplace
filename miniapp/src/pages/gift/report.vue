@@ -13,7 +13,7 @@ onLoad((q) => {
 })
 function upload() {
   session.run(async () => {
-    proof.value.push(await choose('evidence'))
+    proof.value.push(await choose(targetId))
   })
 }
 function submit() {
@@ -47,7 +47,7 @@ function submit() {
         :maxlength="1000"
         placeholder="请如实描述交接经过"
       />
-      <view class="label">相关凭证（选填，点击图片移除）</view>
+      <view class="label">相关凭证（选填，每张 JPG 或 PNG 不超过 2 MB，点击可移除）</view>
       <view class="row wrap">
         <image
           v-for="(f, i) in proof"

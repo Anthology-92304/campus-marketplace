@@ -51,7 +51,7 @@ function submit() {
 <template>
   <view class="pad">
     <view class="card panel">
-      <view class="label first">物品照片 · 最多 6 张</view>
+      <view class="label first">物品照片 · 最多 6 张，每张 JPG 或 PNG 不超过 2 MB</view>
       <view class="row wrap">
         <view v-for="(file, i) in form.images" :key="file">
           <Photo :file="file" /><button class="danger hint" @tap="form.images.splice(i, 1)">移除</button>

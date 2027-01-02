@@ -34,9 +34,19 @@ class FilesController {
   }
 
   @PostMapping
-  Object upload(@RequestParam MultipartFile file, @RequestParam(defaultValue = "gift") String purpose)
-    throws IOException {
-    db.user();
+  Object upload(
+    @RequestParam MultipartFile file,
+    @RequestParam(defaultValue = "gift") String purpose,
+    @RequestParam(required = false) Long targetId
+  ) throws IOException {
+    long owner = db.user();
+    require(!file.isEmpty() && file.getSize() <= 2 * 1024 * 1024, 400, "图片大小须在 2 MB 以内");
+    if ("evidence".equals(purpose)) {
+      require(targetId != null && targetId > 0, 400, "请指定投诉对应的交接");
+      HandoverController.participant(db, targetId, owner, false);
+    } else {
+      require(targetId == null, 400, "赠品图片不能绑定交接");
+    }
     require(Set.of("gift", "evidence").contains(purpose), 400, "图片用途无效");
     byte[] raw = file.getBytes();
     var output = new ByteArrayOutputStream();
@@ -60,44 +70,33 @@ class FilesController {
     } catch (IOException e) {
       throw new Failure(400, "图片无法解码");
     }
-    return db.write("file/" + purpose, GiftDb.hash(Base64.getEncoder().encodeToString(raw)), actor -> {
+    String operation = targetId == null ? "file/gift" : "file/evidence/" + targetId;
+    return db.write(operation, GiftDb.hash(Base64.getEncoder().encodeToString(raw)), actor -> {
       String ref = UUID.randomUUID().toString();
       db.sql.update("insert into gift_file values(?,?,?,?)", ref, actor, purpose, output.toByteArray());
-      return Map.of("ref", ref);
+      if (targetId != null) {
+        db.sql.update("insert into gift_evidence(ref,handover_id) values(?,?)", ref, targetId);
+      }
+      return Map.of("ref", ref, "type", "image/png", "size", output.size(), "previewUrl", "/api/v1/files/" + ref);
     });
   }
 
   @GetMapping(value = "/{ref}", produces = "image/png")
   ResponseEntity<byte[]> view(@PathVariable String ref) {
-    var files = db.sql.query(
-      "select payload from gift_file where ref=? and purpose='gift'",
-      (rs, n) -> rs.getBytes(1),
-      ref
-    );
-    require(!files.isEmpty(), 404, "无此图片");
-    if (
-      db.count(
-        "select count(*)" +
-        GiftController.JOIN +
-        "where " +
-        GiftController.PUBLIC +
-        " and locate(concat(',',?,','),concat(',',i.images,','))>0",
-        ref
-      ) ==
-      0
-    ) {
+    var info = db.one("select owner_id,purpose from gift_file where ref=?", ref);
+    if ("evidence".equals(info.get("purpose"))) {
+      // A private upload is not shared with the other party or with general gift moderators.
+      require(info.get("ownerId").equals(db.user()), 403, "无权查看此凭证");
+    } else if (db.count(
+      "select count(*)" + GiftController.JOIN + "where " + GiftController.PUBLIC +
+      " and locate(concat(',',?,','),concat(',',i.images,','))>0", ref
+    ) == 0) {
       long user = db.user();
-      require(
-        db.count(
-          "select count(*) from gift_file f join gift_account a on a.id=? where ref=? and (owner_id=a.id or a.moderator=true)",
-          user,
-          ref
-        ) ==
-        1,
-        403,
-        "尚未公开"
-      );
+      require(info.get("ownerId").equals(user) ||
+        db.count("select count(*) from gift_account where id=? and moderator=true", user) == 1,
+        403, "尚未公开");
     }
-    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(files.get(0));
+    byte[] content = db.sql.queryForObject("select payload from gift_file where ref=?", byte[].class, ref);
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(content);
   }
 }

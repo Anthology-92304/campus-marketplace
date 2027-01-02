@@ -110,7 +110,11 @@ class CollaborationController {
     return db.write("complaint/" + c.targetId(), c, actor -> {
       var h = participant(db, c.targetId(), actor, true);
       List<String> refs = c.evidence() == null ? List.of() : c.evidence();
-      for (String ref : refs) FilesController.check(db, actor, ref, "evidence");
+      for (String ref : refs) {
+        FilesController.check(db, actor, ref, "evidence");
+        require(db.count("select count(*) from gift_evidence where ref=? and handover_id=?",
+          ref, c.targetId()) == 1, 403, "凭证不属于本次交接");
+      }
       long id = db.insert(
         "insert into gift_complaint(handover_id,submitter_id,reason,description,evidence) values(?,?,?,?,?)",
         c.targetId(),

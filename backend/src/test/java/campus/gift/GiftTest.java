@@ -386,4 +386,39 @@ class GiftTest {
     send(2, "/claims", Map.of("listingId", id), 409);
   }
 
+
+  @Test
+  void uploadsLimitOriginalSizeAndBindEvidenceToItsHandover() throws Exception {
+    byte[] photo;
+    try (var input = getClass().getResourceAsStream("/demo/books.jpg")) {
+      photo = input.readAllBytes();
+    }
+    var oversized = Arrays.copyOf(photo, 2 * 1024 * 1024 + 1);
+    call(1, multipart("/api/v1/files").file("file", oversized), null, 400, "oversized");
+    long first = publish(), second = publish();
+    apply(2, first);
+    apply(2, second);
+    long target = allocate(first), unrelated = allocate(second);
+    call(3, multipart("/api/v1/files").file("file", photo)
+      .param("purpose", "evidence").param("targetId", String.valueOf(target)), null, 403, "outsider");
+
+    var proof = call(2, multipart("/api/v1/files").file("file", photo)
+      .param("purpose", "evidence").param("targetId", String.valueOf(target)), null, 200, "photo");
+    assertEquals("image/png", proof.path("type").asText());
+    assertTrue(proof.path("size").asLong() > 0);
+    String ref = proof.get("ref").asText();
+    String path = "/api/v1/files/" + ref;
+    assertEquals(path, proof.get("previewUrl").asText());
+    call(1, get(path), null, 403, null);
+    var view = mvc.perform(get(path).header("Authorization", "Bearer local-2")).andReturn().getResponse();
+    assertEquals(200, view.getStatus());
+    assertEquals(proof.path("size").asInt(), view.getContentAsByteArray().length);
+    var report = new HashMap<String, Object>(Map.of(
+      "targetType", "赠送交接", "targetId", unrelated, "evidence", List.of(ref),
+      "reason", "物品损坏", "description", "外壳破裂"));
+    send(2, "/complaints", report, 403);
+    report.put("targetId", target);
+    send(2, "/complaints", report, 200);
+  }
+
 }
