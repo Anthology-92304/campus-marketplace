@@ -141,6 +141,7 @@ class ClaimController {
 
   @PostMapping("/gifts/{id}/allocation")
   Object allocate(@PathVariable long id, @RequestBody(required = false) Map<String, Object> options) {
+    db.request.setAttribute(GiftRequestLog.OPERATION, "allocate/" + id);
     require(options == null || options.isEmpty(), 400, "不能指定领取人");
     long owner = db.user();
     require(

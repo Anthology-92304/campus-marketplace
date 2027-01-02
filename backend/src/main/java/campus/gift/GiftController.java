@@ -157,6 +157,7 @@ class GiftController {
           id
         );
       }
+      db.request.setAttribute(GiftRequestLog.OPERATION, "save/" + id);
       // Keep the exact submitted version even when a later edit replaces the item.
       db.sql.update(
         "insert into gift_review_task(item_id,content_version,content_snapshot) values(?,?,?)",

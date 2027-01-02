@@ -166,6 +166,7 @@ class GiftDb {
   }
 
   Object write(String op, Object command, LongConsumer checkReplay, LongFunction<Object> change) {
+    request.setAttribute(GiftRequestLog.OPERATION, "save/null".equals(op) ? "publish" : op);
     long actor = user();
     String key = request.getHeader("Idempotency-Key");
     require(key != null && key.matches("[A-Za-z0-9_-]{1,80}"), 400, "缺少有效的请求键");

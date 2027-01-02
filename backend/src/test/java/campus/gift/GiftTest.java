@@ -492,4 +492,49 @@ class GiftTest {
     }
   }
 
+
+  @Test
+  @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+  void requestTraceContainsResultWithoutPrivateFields(org.springframework.boot.test.system.CapturedOutput log)
+    throws Exception {
+    long id = publish();
+    String secret = "private-claim-text";
+    var response = mvc.perform(post("/api/v1/claims").header("Authorization", "Bearer local-2")
+      .header("Idempotency-Key", "private-key-" + id).contentType("application/json")
+      .content(json.writeValueAsBytes(Map.of("listingId", id, "reason", secret)))).andReturn().getResponse();
+    assertEquals(200, response.getStatus());
+    String trace = response.getHeader("X-Request-Id");
+    assertNotNull(trace);
+    assertTrue(log.getOut().contains("request=" + trace + " operation=claim/" + id + " status=200 elapsedMs="));
+    send(2, "/claims", Map.of("listingId", id, "reason", secret), 409);
+    assertTrue(log.getOut().contains("operation=claim/" + id + " status=409"));
+    String h = "/handovers/" + allocate(id);
+    send(2, h + "/plans", Map.of("meetingTime", "2098-01-01T12:00:00+08:00",
+      "meetingPlace", "private-meeting-place", "planVersion", 0), 200);
+    assertFalse(log.getOut().contains(secret) || log.getOut().contains("private-key-")
+      || log.getOut().contains("private-meeting-place") || log.getOut().contains("Bearer local-2"));
+  }
+
+  @Test
+  void concurrentSubmissionsProduceOnlyOneApplication() throws Exception {
+    long id = publish();
+    var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+    try {
+      var start = new java.util.concurrent.CyclicBarrier(2);
+      java.util.concurrent.Callable<Integer> submit = () -> {
+        start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+        return mvc.perform(post("/api/v1/claims").header("Authorization", "Bearer local-2")
+          .header("Idempotency-Key", UUID.randomUUID().toString()).contentType("application/json")
+          .content(json.writeValueAsBytes(Map.of("listingId", id)))).andReturn().getResponse().getStatus();
+      };
+      var a = pool.submit(submit);
+      var b = pool.submit(submit);
+      assertEquals(List.of(200, 409), java.util.stream.Stream.of(a.get(10, java.util.concurrent.TimeUnit.SECONDS),
+        b.get(10, java.util.concurrent.TimeUnit.SECONDS)).sorted().toList());
+      assertEquals(1, db.count("select count(*) from claim_application where listing_id=?", id));
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
 }
