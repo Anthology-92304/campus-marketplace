@@ -467,4 +467,29 @@ class GiftTest {
     assertEquals(claim, call(1, post("/api/v1" + url), null, 200, "failed-handover").get("applicationId").asLong());
   }
 
+
+  @Test
+  void detailActionsFollowActorPlanAndHandoverState() throws Exception {
+    long id = publish();
+    apply(2, id);
+    String h = "/handovers/" + allocate(id);
+    var path = "/api/v1" + h;
+    send(2, h + "/plans", Map.of("meetingTime", "2098-01-01T12:00:00+08:00",
+      "meetingPlace", "图书馆", "planVersion", 0), 200);
+    var donor = call(1, get(path), null, 200, null).path("actions");
+    var recipient = call(2, get(path), null, 200, null).path("actions");
+    assertTrue(donor.path("confirm").asBoolean() && donor.path("complete").asBoolean());
+    assertTrue(recipient.path("cancel").asBoolean() && recipient.path("propose").asBoolean());
+    assertFalse(recipient.path("confirm").asBoolean() || recipient.path("complete").asBoolean());
+    send(1, h + "/confirm", Map.of("planVersion", 1), 200);
+    assertFalse(call(1, get(path), null, 200, null).path("actions").path("confirm").asBoolean());
+    send(2, h + "/cancel", Map.of("reason", "无法到场"), 200);
+    var closed = call(1, get(path), null, 200, null);
+    assertEquals("无法到场", closed.path("cancelReason").asText());
+    assertTrue(closed.path("actions").path("report").asBoolean());
+    for (String action : List.of("propose", "confirm", "complete", "cancel", "chat")) {
+      assertFalse(closed.path("actions").path(action).asBoolean());
+    }
+  }
+
 }

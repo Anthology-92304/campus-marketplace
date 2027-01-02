@@ -19,6 +19,10 @@ export type Handover = {
   arrangementMode: string
   finishTime?: string
 }
+export type HandoverDetail = Handover & {
+  actions: Record<'propose' | 'confirm' | 'cancel' | 'complete' | 'chat' | 'sendMessage' | 'report', boolean>
+}
+
 export const peer = (h: Handover, user?: number) => (h.sellerId === user ? h.recipient : h.donor)
 export const canConfirm = (h: Handover, user: number) =>
   h.status === '待交接' &&

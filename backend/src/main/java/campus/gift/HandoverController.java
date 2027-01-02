@@ -57,7 +57,20 @@ class HandoverController {
 
   @GetMapping("/{id}")
   Object detail(@PathVariable long id) {
-    return ok(participant(db, id, db.user(), false));
+    long actor = db.user();
+    var h = participant(db, id, actor, false);
+    boolean eligible = db.count("select count(*) from gift_account where id=? and eligible=true", actor) == 1;
+    boolean active = eligible && "待交接".equals(h.get("status"));
+    boolean confirm = active && "待确认".equals(h.get("appointmentStatus"))
+      && !Objects.equals(h.get("proposerId"), actor) && h.get("meetingTime") != null
+      && OffsetDateTime.parse((String) h.get("meetingTime")).isAfter(OffsetDateTime.now());
+    h.put("actions", Map.of(
+      "propose", active, "confirm", confirm, "cancel", active,
+      "complete", active && h.get("sellerId").equals(actor),
+      "chat", active || h.get("conversationId") != null,
+      "sendMessage", active, "report", eligible
+    ));
+    return ok(h);
   }
 
   record Version(@NotNull @PositiveOrZero Integer planVersion) {}

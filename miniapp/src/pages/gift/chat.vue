@@ -2,11 +2,11 @@
 import { ref } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { api, useSession } from '../../api'
-import { peer, type Handover } from '../../meeting'
+import { peer, type HandoverDetail } from '../../meeting'
 import { stamp } from '../../records'
 type Message = { id: number; body: string; senderId: number; createdAt: string }
 const session = useSession(),
-  h = ref<Handover>(),
+  h = ref<HandoverDetail>(),
   messages = ref<Message[]>([]),
   text = ref(''),
   limit = ref(1),
@@ -47,7 +47,7 @@ onUnload(stop)
 onLoad((q) =>
   session.run(async () => {
     const handoverId = Number(q?.id)
-    const info = (h.value = await api<Handover>('/handovers/' + handoverId))
+    const info = (h.value = await api<HandoverDetail>('/handovers/' + handoverId))
     const conversationId =
       info.conversationId ||
       (
@@ -62,7 +62,7 @@ onLoad((q) =>
   }),
 )
 function send() {
-  if (!text.value.trim()) return
+  if (!h.value?.actions.sendMessage || !text.value.trim()) return
   session.run(async () => {
     await api(path, 'POST', { body: text.value.trim() })
     text.value = ''
@@ -91,8 +91,8 @@ function send() {
         <view class="hint">{{ stamp(m.createdAt) }}</view
         ><text class="bubble">{{ m.body }}</text>
       </view>
-      <view v-if="!messages.length" class="end">发条消息商量交接吧</view>
-      <view v-if="h.status === '待交接'" class="row compose">
+      <view v-if="!messages.length && h.actions.sendMessage" class="end">发条消息商量交接吧</view>
+      <view v-if="h.actions.sendMessage" class="row compose">
         <input
           v-model="text"
           class="grow input"
@@ -103,7 +103,7 @@ function send() {
         />
         <button class="mini" :disabled="!path || session.busy" @tap="send">发送</button>
       </view>
-      <view v-else class="hint">交接已结束，仅可查看历史消息</view>
+      <view v-else class="hint">当前仅可查看历史消息</view>
     </view>
   </view>
 </template>
