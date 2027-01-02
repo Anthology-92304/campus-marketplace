@@ -346,4 +346,44 @@ class GiftTest {
     assertEquals("未获选", db.one("select status from claim_application where application_id=?", waiting).get("status"));
   }
 
+
+  @Test
+  void allocationReplayDoesNotDependOnRemainingApplicants() throws Exception {
+    long id = publish();
+    apply(2, id);
+    long waiting = apply(3, id);
+    String url = "/api/v1/gifts/" + id + "/allocation";
+    var first = call(1, post(url), Map.of(), 200, "assign");
+    var identity = org.mockito.Mockito.mock(CampusIdentity.class);
+    org.mockito.Mockito.when(identity.current("Bearer local-1"))
+      .thenReturn(new CampusIdentity.Member(1, "林晓", true, false, true, List.of()));
+    org.mockito.Mockito.when(identity.member(3)).thenThrow(new Api.Failure(503, "用户服务暂时不可用"));
+    db.campus = identity;
+    try {
+      // Neither replay nor a new request for the active handover needs a second allocation.
+      assertEquals(first, call(1, post(url), Map.of(), 200, "assign"));
+      assertEquals(first, call(1, post(url), Map.of(), 200, "again"));
+      send(1, "/handovers/" + first.get("handoverId") + "/cancel", null, 200);
+      assertEquals(first, call(1, post(url), Map.of(), 200, "assign"));
+      call(1, post(url), Map.of(), 503, "redistribute");
+      assertEquals("待处理", db.one("select status from claim_application where application_id=?", waiting).get("status"));
+    } finally {
+      db.campus = null;
+    }
+    assertNotEquals(first.get("handoverId").asLong(), allocate(id));
+  }
+
+  @Test
+  void withdrawnHistoryPreventsEditsAndSecondApplication() throws Exception {
+    long id = publish();
+    long claim = apply(2, id);
+    send(2, "/claims/" + claim + "/withdraw", null, 200);
+    var data = form(1);
+    data.put("contentVersion", 1);
+    call(1, put("/api/v1/gifts/" + id), data, 409, "edit");
+    var gift = call(2, get("/api/v1/gifts/" + id), null, 200, null);
+    assertFalse(gift.get("canApply").asBoolean());
+    send(2, "/claims", Map.of("listingId", id), 409);
+  }
+
 }

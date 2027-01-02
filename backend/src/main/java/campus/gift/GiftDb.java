@@ -143,6 +143,19 @@ class GiftDb {
     return ok(Map.of("total", total, "items", rows(query + " limit " + size + " offset " + offset, args)));
   }
 
+  void checkWriteAccess(long actor, String op) {
+    if (campus!=null && request.getAttribute("campus.member") instanceof CampusIdentity.Member member
+        && !member.eligible() && !(member.moderator() && op.startsWith("review/")))
+      throw new Failure(403,"请先完成校园认证并检查赠送与私信权限");
+    require(count("select count(*) from gift_account where id=? and eligible=true", actor) == 1,
+      403, "请先完成校园认证并检查账号权限");
+  }
+
+  boolean hasRequest(long actor, String op) {
+    return count("select count(*) from gift_request where actor=? and op=? and request_key=?",
+      actor, op, request.getHeader("Idempotency-Key")) > 0;
+  }
+
   // Serialize retries on the actor row. Persist the result in the same transaction as the mutation.
   Object write(String op, Object command, LongFunction<Object> change) {
     return write(op, command, actor -> {}, change);
@@ -150,9 +163,7 @@ class GiftDb {
 
   Object write(String op, Object command, LongConsumer checkReplay, LongFunction<Object> change) {
     long actor = user();
-    if (campus!=null && request.getAttribute("campus.member") instanceof CampusIdentity.Member member
-        && !member.eligible() && !(member.moderator() && op.startsWith("review/")))
-      throw new Failure(403,"请先完成校园认证并检查赠送与私信权限");
+    checkWriteAccess(actor, op);
     String key = request.getHeader("Idempotency-Key");
     require(key != null && key.matches("[A-Za-z0-9_-]{1,80}"), 400, "缺少有效的请求键");
     return tx.execute(status -> {

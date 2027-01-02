@@ -114,7 +114,7 @@ class ClaimController {
     );
   }
 
-  private Long firstEligible(long id) {
+  private Long firstEligible(long id, boolean refreshDisplay) {
     // Recheck people in FIFO order even when a previous restriction has just expired.
     if (db.campus!=null) {
       for (long uid : db.sql.queryForList("""
@@ -122,7 +122,8 @@ class ClaimController {
           order by submit_time,application_id
           """,Long.class,id)) {
         var member=db.campus.member(uid);
-        db.sync(member);
+        // Never acquire another account write lock after locking the listing.
+        if (refreshDisplay) db.sync(member);
         if (member.eligible()) return uid;
       }
       return null;
@@ -147,8 +148,13 @@ class ClaimController {
       403,
       "只能分配自己的赠品"
     );
+    String operation = "allocate/" + id;
+    db.checkWriteAccess(owner, operation);
     for (int attempt = 0; attempt < 4; attempt++) {
-      Long candidate = firstEligible(id);
+      // A lost response or an existing handover must not depend on the next person's identity service.
+      // These reads only avoid unnecessary lookups. write() and select() recheck under lock.
+      boolean existing = db.hasRequest(owner, operation) || !active(id).isEmpty();
+      Long candidate = existing ? null : firstEligible(id, true);
       try {
         return db.tx.execute(tx -> {
           // Lock participants in the same order even when two users give to one another.
@@ -158,7 +164,7 @@ class ClaimController {
               uid
             );
           }
-          return db.write("allocate/" + id, id, actor -> select(id, actor, candidate));
+          return db.write(operation, id, actor -> select(id, actor, candidate));
         });
       } catch (HeadMoved retry) {
         // Another request withdrew the candidate. Drop the old locks before retrying.
@@ -167,21 +173,25 @@ class ClaimController {
     throw new Failure(409, "队列已变化，请重新分配");
   }
 
+  private List<Map<String, Object>> active(long id) {
+    return db.rows(
+      "select h.application_id,h.handover_id,'待交接' as gift_status from gift_handover h " +
+      "join claim_application c on c.application_id=h.application_id where c.listing_id=? and h.status='待交接' and c.status='已获选'",
+      id
+    );
+  }
+
   private Object select(long id, long actor, Long candidate) {
     var gift = lock(db, id);
     require(gift.get("sellerId").equals(actor), 403, "无权分配");
-    var active = db.rows(
-      "select h.application_id,h.handover_id,'待交接' as gift_status from gift_handover h " +
-      "join claim_application c on c.application_id=h.application_id where c.listing_id=? and h.status='待交接'",
-      id
-    );
+    var active = active(id);
     if (!active.isEmpty()) return active.get(0);
     require(
       db.count("select count(*)" + JOIN + "where g.listing_id=? and " + OPEN, id) == 1,
       409,
       "当前无法分配"
     );
-    if (!Objects.equals(candidate, firstEligible(id))) throw new HeadMoved();
+    if (!Objects.equals(candidate, firstEligible(id, false))) throw new HeadMoved();
     require(candidate != null, 409, "暂无有效申请");
     long application = (long) db
       .one("select application_id from claim_application where listing_id=? and applicant_id=?", id, candidate)
