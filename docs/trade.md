@@ -1,3 +1,9 @@
+# V0.3 · 本地运行
+
+仅在隔离库运行。配置 TRADE_DB_URL、TRADE_DB_USER、TRADE_DB_PASSWORD 后在 backend 运行 Maven clean package。使用 demo profile 启动 jar。DEMO_API 与 mini 的 VITE_API_BASE 指向相同的 /api/v1。运行 node scripts/smoke.mjs，再以 node scripts/fixture.mjs 输出的“异议”订单号运行 node scripts/dispute-v03.mjs 订单号。默认扫描间隔 15 秒，trade.jobs=false 时没有定时补偿。迁移边界见 spec-v0.3-changes.md。
+
+---
+
 # 成员 B · 二手交易本地联调
 
 基线 d85cbfa，分支 feature/second-hand-trading。原仓库只有 README 和忽略规则，未提供构建、迁移、登录及其他组员的运行代码。按四份规约和成员 B 原型，后端采用 Spring Boot 3.5.16、Java 17 目标字节码、Spring JDBC 和 MySQL 8，Flyway 管理迁移。小程序沿用 uni-app、Vue 3、TypeScript、原型样式和素材。演示入口仅绑定本机。没有真实交易。

@@ -1,3 +1,42 @@
+# V0.3 工作树清单
+
+冻结版 105 个路径保留。共 114 个仓库文件，修改 21，新增 9。运行证据只随评审包提供。
+
+|变更|相对路径|
+|---|---|
+|修改|`README.md`|
+|修改|`backend/src/main/java/campus/trade/CancelApi.java`|
+|修改|`backend/src/main/java/campus/trade/Cases.java`|
+|修改|`backend/src/main/java/campus/trade/Common.java`|
+|修改|`backend/src/main/java/campus/trade/ConversationService.java`|
+|修改|`backend/src/main/java/campus/trade/Disputes.java`|
+|修改|`backend/src/main/java/campus/trade/Fulfillment.java`|
+|修改|`backend/src/main/java/campus/trade/Funds.java`|
+|修改|`backend/src/main/java/campus/trade/Market.java`|
+|修改|`backend/src/main/java/campus/trade/Recovery.java`|
+|修改|`backend/src/test/java/campus/trade/TradeTest.java`|
+|修改|`docs/acceptance/checkpoints.md`|
+|修改|`docs/acceptance/defects.md`|
+|修改|`docs/api.md`|
+|修改|`docs/files.md`|
+|修改|`docs/final.md`|
+|修改|`docs/matrix.md`|
+|修改|`docs/trade.md`|
+|修改|`mini/src/pages/trade/index.vue`|
+|修改|`scripts/phase11.mjs`|
+|修改|`scripts/smoke.mjs`|
+|新增|`backend/src/main/java/campus/trade/DisputeRequests.java`|
+|新增|`backend/src/main/resources/db/demo/V5__legacy_dispute.sql`|
+|新增|`backend/src/main/resources/db/migration/V4__trade_dispute_request.sql`|
+|新增|`backend/src/test/java/campus/trade/DisputeRestartProbe.java`|
+|新增|`docs/spec-v0.3-changes.md`|
+|新增|`docs/spec-v0.3-impact.md`|
+|新增|`docs/spec-v0.3-integration.md`|
+|新增|`docs/spec-v0.3-tests.md`|
+|新增|`scripts/dispute-v03.mjs`|
+
+---
+
 # 冻结版建议纳入 Git 的文件
 
 基准为初始提交。以下路径相对仓库根，未暂存。运行证据仅随 ZIP 提供。排除 .git、.vscode、环境文件、私有配置、数据库实例、依赖和编译产物。

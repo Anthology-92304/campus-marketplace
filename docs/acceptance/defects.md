@@ -1,3 +1,9 @@
+# V0.3 · 变更与回归问题
+
+V03-01 登记前置属于规约变化。V03-02 并发或重放时建案回写影响零行触发单行更新异常，已改为仅对未关联行做条件更新，允许已关联时无操作。originalRequestReplay 和进程恢复验证通过。图 2-24 旧文字见差异表，未修改规约。
+
+---
+
 # 问题复现与修复记录
 
 P1 影响资金、资格或流程闭环，P2 影响输入或反馈。复现日志为 evidence/before.log、confirmed.log、more.log 等摘录。最终回归报告见 evidence 下的 TradeTest 和 package8.log。各测试先在本地隔离库造单。码表 Fault 表示操作被服务层拒绝。

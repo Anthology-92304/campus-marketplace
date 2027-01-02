@@ -1,3 +1,11 @@
+# 成员 B · V0.3 本地适配
+
+从 Phase 11 的 `620f490` 分支开发。旧版说明和验收数字保留在分隔线下方。当前入口见 [变更](docs/spec-v0.3-changes.md)、[测试](docs/spec-v0.3-tests.md)、[集成清单](docs/spec-v0.3-integration.md) 和 [31 项核对](docs/acceptance/checkpoints.md)。
+
+沿用下文环境变量，使用独立 MySQL 空库或已备份的旧库副本。先停止旧实例，再按 demo 配置启动并检查 Flyway V1～V5。非 demo 只执行 V1、V4，须由小组提供公共依赖。保持 trade.jobs 开启以便重试。异议提交后立即暂停，案件可稍后关联，管理员受理不改变期限。以下冻结版中与此不同的时序仅作历史参考。
+
+---
+
 # campus-marketplace
 校园二手物品交易与互助平台，提供二手交易、免费赠送和废旧物品回收服务。学生通过微信小程序使用，管理员和回收工作人员通过 Web 端管理。
 

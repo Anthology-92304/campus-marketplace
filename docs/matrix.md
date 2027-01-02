@@ -1,3 +1,16 @@
+# V0.3 · 用例追踪增量
+
+需求 §4、§5.2、§5.5 → 分析 §2.3 → 详设 §3.2、§4.2、§4.5。下表沿用原编号作为历史索引。
+
+|现用用例|实现与数据|本次证据|
+|---|---|---|
+|UC-P01、UC-P02（含旧 B02）|ItemService、item、广场与我的商品|catalog-test|
+|UC-B01|出售配置、sale_listing|catalog-test、TradeTest|
+|UC-B03|IntentService、ConversationService、purchase_intent、conversation|queue、smoke|
+|UC-B04|TradeService、Disputes、DisputeRequests、Fulfillment、Funds、Cases、trade_dispute_request、订单详情 index.vue|T01～T18、smoke，详见 spec-v0.3-tests.md|
+
+---
+
 # 需求与代码追踪
 
 后端相对 backend/src/main/java/campus/trade，前端为 mini/src/pages/trade/index.vue 的视图名。用例号对应分析 2.3，规约列依次为需求、概要、详细设计。验证仅指所列路径。公共能力均由演示替身支撑。

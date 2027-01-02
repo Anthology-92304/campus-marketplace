@@ -1,3 +1,9 @@
+# V0.3 · UC-B04 交易异议契约
+
+POST /api/v1/trades/{id}/disputes 沿用 Authorization、Idempotency-Key 及 operation=提交异议、note、images。买家有效请求返回 tradeId、disputeRequestId、inspectionPausedAt、progress=待建案。相同键重放原响应，新键冲突不得再建。GET /api/v1/trades/{id} 回读未决请求的 disputeProgress、disputeRequestId 及可空或缺省的 complaintId。建案失败无需重提。受理和继续履约仍经 demo 管理 decision 入口按 complaintId 办理。无案件号时等待补建。正式平台按请求号查询或创建，禁止转发证据给无权用户。
+
+---
+
 # 二手交易 HTTP 接口
 
 服务根路径为 http://127.0.0.1:8080/api/v1 。除公开商品、演示登录外传 Authorization 请求头，值为演示登录返回的 token。业务写入传 Idempotency-Key（每个不同请求一个 UUID，网络重发沿用原键和原请求体）。建单、资金及确收还按业务编号去重。业务响应为 {code,msg,data}，成功 code 为 0。演示端点返回直接对象。参数错误 400，身份或权限错误 401/403，不可见或不存在 404，状态冲突 409。交付冲突 409 HANDOVER_CONFLICT 表示答复已保存，data.complaintId 为核查案件，不再重发取消。金额输入为十进制元字符串，渠道按整数分；时间输入含时区，如 2026-12-27T12:00:00+08:00，数据库业务时间使用上海时区。

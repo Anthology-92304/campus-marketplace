@@ -1,3 +1,9 @@
+# V0.3 · 本地交付范围
+
+95 项 JUnit、5 条 HTTP、3 对 JVM 及微信模拟器订单页已验证。31 项核对见 acceptance/checkpoints.md。微信真机、正式公共服务及平台级非功能要求待验收。详见 spec-v0.3-tests.md。以下为 Phase 11 历史。
+
+---
+
 # 成员 B · Phase 11 冻结交付
 
 ## 结论
